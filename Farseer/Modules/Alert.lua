@@ -135,6 +135,9 @@ end
 local flashUntil = 0
 local flashToken = 0
 local function flashing() return GetTime() < flashUntil end
+-- Varningen som en flash trängde undan: när rådgivaren visar samma igen efter flashen är den inte ny
+-- (ingen pop och inget ljud en gång till)
+local resumeKey
 
 -- key: regelns id, så samma varning inte poppar/låter om och om igen. prio: se AL.PRIO (standard advice).
 -- Returnerar true om varningen visades.
@@ -184,7 +187,8 @@ function AL:Show(key, spell, title, text, color, force, prio)
 	end
 	-- Rådgivaren tog över från en flash: flashen är slut (annars blockeras Hide/Show tills dess tid gått)
 	if not force then flashUntil = 0 end
-	local fresh = current ~= key
+	local fresh = current ~= key and not (not force and key == resumeKey)
+	if not force then resumeKey = nil end
 	current = key
 	currentPrio = prio
 	frame.icon:SetTexture(ns.spellIcon(spell))
@@ -219,11 +223,15 @@ function AL:Flash(key, spell, title, text, color, seconds, prio)
 	prio = prioOf(prio) or AL.PRIO.info
 	if flashing() and prio < currentPrio then return false end
 	local wasUntil = flashUntil
+	-- Flera flashar i rad: den varning som den första trängde undan gäller fortfarande
+	local displaced = current
+	if flashing() or current == nil then displaced = resumeKey end
 	flashUntil = 0
 	if not self:Show(key, spell, title, text, color, true, prio) then
 		flashUntil = wasUntil
 		return false
 	end
+	if displaced ~= key then resumeKey = displaced end
 	flashUntil = GetTime() + (seconds or 3)
 	flashToken = flashToken + 1
 	local token = flashToken
@@ -231,7 +239,9 @@ function AL:Flash(key, spell, title, text, color, seconds, prio)
 	C_Timer.After(seconds or 3, function()
 		if token == flashToken and current == key then
 			flashUntil = 0
+			local keep = resumeKey
 			AL:Hide()
+			resumeKey = keep   -- rådgivarens nästa tick avgör: samma varning igen, eller ingen
 		end
 	end)
 	return true
@@ -240,6 +250,7 @@ end
 function AL:Hide(force)
 	if flashing() and not force then return end
 	flashUntil = 0   -- en tvingad Hide avslutar också en pågående flash
+	resumeKey = nil
 	current = nil
 	currentPrio = 0
 	if frame and ns.char.locked then frame:Hide() end

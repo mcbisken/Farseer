@@ -249,9 +249,18 @@ function ns.colorText(text, r, g, b)
 	return string.format("|cff%02x%02x%02x%s|r", r * 255, g * 255, b * 255, text)
 end
 
+-- Ikonen via spell-ID: uppslag på namn kräver klientens språk och fungerar bara för spells du kan.
+-- Ordning: ID:t du kan -> känt ID ur Data/Spells.lua (ikonen är samma för alla ranker) -> klientens namn.
 function ns.spellIcon(name)
-	if not name or name == "" then return 134400 end
-	local tex = C_Spell and ns.get(C_Spell.GetSpellTexture, name)
+	if not name or name == "" or not C_Spell then return 134400 end
+	local SB = ns.Spellbook
+	local id = SB and SB.KnownID and SB:KnownID(name)
+	if not id then
+		local seed = ns.SPELL_IDS and ns.SPELL_IDS[name]
+		id = seed and seed[1]
+	end
+	local tex = id and ns.get(C_Spell.GetSpellTexture, id)
+	if not tex then tex = ns.get(C_Spell.GetSpellTexture, ns.L and ns.L(name) or name) end
 	return tex or 134400
 end
 
@@ -450,6 +459,7 @@ ns.DEFAULTS = {
 			ranks = {},           -- downranking: [spell] = rank (tomt = Data/ClickCast.lua DOWNRANK_DEFAULT)
 		},
 		custom = {},              -- egna makron: { name, body, perChar }
+		macroWritten = {},        -- [makronamn] = texten Farseer skrev (annan text i spelet = du har ändrat den)
 		alert = { point = "TOP", x = 0, y = -160, scale = 1, sound = true,
 			mode = "always",          -- var varningar visas: always / group / instance / off
 			quietInfo = true,         -- inget ljud för upplysningar (totem dog/gick ut, purge ...)
@@ -585,6 +595,7 @@ ns.DEFAULTS = {
 		bisPhase = "prebis",
 		learnedDur = {},          -- totemtider inlärda utanför strid
 		bindLayer = { mod = "", keep = false },  -- keybind-mallar: lägg på Shift/Ctrl/Alt, behåll egna bindningar
+		macroWritten = {},        -- som kontots macroWritten, för karaktärsmakron
 	},
 }
 

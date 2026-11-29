@@ -386,6 +386,13 @@ function RE:OnShamanLogin()
 		if not ns.isSecret(unit) and unit == "player" then RE:Check() end
 	end)
 	ns.listen("SPEC_CHANGED", function() RE:ApplySpells(); RE:Check() end)
+	-- I strid går skölden inte att läsa: en egen cast av en sköld betyder att den är uppe (annars står
+	-- "No shield up!" kvar hela striden om du gick in utan sköld)
+	ns.listen("PLAYER_CAST", function(name)
+		for _, s in ipairs(ns.SHIELDS) do
+			if name == s then status.shield = true; RE:Check() return end
+		end
+	end)
 	-- Nytt vapen i main hand/off-hand: visa/dölj off-hand-knappen (väntar till efter strid vid behov)
 	ns.on("PLAYER_EQUIPMENT_CHANGED", function(_, slot)
 		slot = ns.clean(slot)

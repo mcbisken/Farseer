@@ -35,6 +35,7 @@ local function makeRow(i)
 		local name = self:GetParent().profile
 		UI.Confirm("Delete the profile \"" .. name .. "\"?", function()
 			ns.Profiles:Delete(name)
+			if selected == name then selected = nil end
 			say("Deleted " .. name .. ".")
 			refresh()
 		end)
@@ -117,8 +118,14 @@ local function build(p)
 	end)
 	exp:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -6)
 	local expSel = UI.Button(p, "Export selected", 150, 22, function()
-		if not selected then say("Click a profile in the list first.", true) return end
-		textBox:SetText(ns.Profiles:Export(selected) or "")
+		local text = selected and ns.Profiles:Export(selected)
+		if not text then
+			selected = nil
+			say("Click a profile in the list first.", true)
+			refresh()
+			return
+		end
+		textBox:SetText(text)
 		textBox:HighlightText()
 		textBox:SetFocus()
 		say("Profile " .. selected .. " selected — copy with Ctrl+C.")

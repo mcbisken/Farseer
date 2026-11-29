@@ -64,7 +64,8 @@ local function makeRow(i)
 	r.down:SetPoint("LEFT", 24, -9)
 	r.name = UI.EditBox(r, 110, function(_, text)
 		local s = list()[i]
-		if s then s.name = ns.trim(text); apply(); refresh() end
+		text = ns.trim(text)
+		if s and text ~= "" then s.name = text; apply(); refresh() end
 	end)
 	r.name:SetMaxLetters(14)
 	r.name:SetPoint("LEFT", 54, 8)
@@ -74,14 +75,21 @@ local function makeRow(i)
 			s.name = ns.trim(self:GetText()); apply(); refresh()
 		end
 	end)
-	r.desc = UI.EditBox(r, 110, function(_, text)
+	-- Rutan visar en varning i beskrivningens ställe när setet har ett problem (r.warnText). Varningen får
+	-- aldrig sparas som beskrivning: när du klickar i rutan byts den mot din egen text.
+	local function saveDesc(text)
 		local s = list()[i]
-		if s then s.desc = text end
-	end)
+		if s and text ~= r.warnText then s.desc = text end
+	end
+	r.desc = UI.EditBox(r, 110, function(_, text) saveDesc(text) end)
 	r.desc:SetPoint("LEFT", 54, -9)
-	r.desc:HookScript("OnEditFocusLost", function(self)
+	r.desc:HookScript("OnEditFocusGained", function(self)
 		local s = list()[i]
-		if s then s.desc = self:GetText() end
+		if s and r.warnText then self:SetText(s.desc or "") end
+	end)
+	r.desc:HookScript("OnEditFocusLost", function(self)
+		saveDesc(self:GetText())
+		if r.warnText then refresh() end   -- varningen tillbaka
 	end)
 	r.desc:SetFontObject(GameFontHighlightSmall)
 	r.drops = {}
@@ -109,10 +117,15 @@ local function makeRow(i)
 	end, "Hide the situation from the bar without deleting it.")
 	r.hide:SetPoint("LEFT", r, "LEFT", 176 + 4 * 146 + 2, 0)
 	r.del = UI.Button(r, "X", 22, 20, function()
-		local s = list()[i]
+		local l = list()
+		local s = l[i]
 		if not s then return end
 		UI.Confirm("Delete the situation \"" .. (s.name or "") .. "\"?", function()
-			table.remove(list(), i); apply(); refresh()
+			-- Just den situationen frågan gällde (läget eller ordningen kan ha ändrats medan rutan var uppe)
+			for k, x in ipairs(l) do
+				if x == s then table.remove(l, k) break end
+			end
+			apply(); refresh()
 		end)
 	end, "Delete")
 	r.del:SetPoint("RIGHT", -6, 0)
@@ -162,8 +175,12 @@ function refresh()
 		if s then
 			r:ClearAllPoints()
 			r:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -102 - (i - 1) * ROW_H)
-			r.name:SetText(s.name or "")
-			r.desc:SetText(s.desc or "")
+			-- En ruta du skriver i skrivs inte över (texten sparas när du lämnar den)
+			local typingName = r.name.HasFocus and r.name:HasFocus()
+			local typingDesc = r.desc.HasFocus and r.desc:HasFocus()
+			if not typingName then r.name:SetText(s.name or "") end
+			if not typingDesc then r.desc:SetText(s.desc or "") end
+			r.warnText = nil
 			for d = 1, 4 do r.drops[d]:Refresh() end
 			r.hide:Refresh()
 			local dup = duplicateElements(s)
@@ -173,15 +190,16 @@ function refresh()
 			if #dup > 0 then
 				r:SetBackdropBorderColor(1, 0.25, 0.25, 1)
 				r.num:SetText("|cffff4040" .. i .. "!|r")
-				r.desc:SetText("|cffff6060Two " .. table.concat(dup, "/") .. " totems: only the first one is used.|r")
+				r.warnText = "|cffff6060Two " .. table.concat(dup, "/") .. " totems: only the first one is used.|r"
 			elseif clash then
 				r:SetBackdropBorderColor(1, 0.6, 0.1, 1)
 				r.num:SetText("|cffffa020" .. i .. "!|r")
-				r.desc:SetText("|cffffa020" .. clash .. "|r")
+				r.warnText = "|cffffa020" .. clash .. "|r"
 			else
 				r:SetBackdropBorderColor(0.15, 0.18, 0.25, 1)
 				r.num:SetText(i .. ".")
 			end
+			if r.warnText and not typingDesc then r.desc:SetText(r.warnText) end
 			r:Show()
 		else
 			r:Hide()
@@ -191,7 +209,8 @@ function refresh()
 	info:SetText((active and "|cff40ff40This mode is shown on the bar now.|r" or "|cffaaaaaaThis mode is not shown right now.|r")
 		.. "  The order is the drop order (left-click). Right-click drops all with Call."
 		.. "  Red border = two totems of the same element (only the first is used)."
-		.. "  Orange = Windfury and Flametongue Totem together (only one of them counts)."
+		.. "  Orange = totems that clash, or a cooldown totem before the others. The line under the name says which;"
+		.. " click it to edit your own description."
 		.. (InCombatLockdown() and "  |cffff4040Changes take effect after combat.|r" or ""))
 end
 
@@ -211,7 +230,8 @@ local function build(panel)
 	modeButtons = { pve, pvp }
 	local show = UI.Button(p, "Show this mode on bar", 180, 24, function() BA:SetMode(editMode); refresh() end)
 	show:SetPoint("LEFT", pvp, "RIGHT", 12, 0)
-	autoCheck = UI.Check(p, "Auto mode", function() return ns.char.autoMode end, function(v) ns.char.autoMode = v end,
+	autoCheck = UI.Check(p, "Auto mode", function() return ns.char.autoMode end,
+		function(v) ns.char.autoMode = v; if v and ns.isShaman then BA:AutoMode() end end,
 		"Switches automatically to PvP in battlegrounds/arenas and to PvE in dungeons/raids.")
 	autoCheck:SetPoint("LEFT", show, "RIGHT", 12, 0)
 
@@ -245,8 +265,9 @@ local function build(panel)
 	end)
 	add:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 0, 0)
 	local reset = UI.Button(p, "Reset to defaults", 150, 24, function()
-		UI.Confirm("Reset all " .. (editMode == "PVP" and "PvP" or "PvE") .. " situations to Farseer's defaults?", function()
-			ns.char.situations[editMode] = ns.copy(ns.DEFAULT_SITUATIONS[editMode])
+		local mode = editMode
+		UI.Confirm("Reset all " .. (mode == "PVP" and "PvP" or "PvE") .. " situations to Farseer's defaults?", function()
+			ns.char.situations[mode] = ns.copy(ns.DEFAULT_SITUATIONS[mode])
 			apply(); refresh()
 		end)
 	end)

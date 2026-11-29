@@ -5,7 +5,7 @@ local _, ns = ...
 -- Fientlig spelare av klassen -> kontratotems (högst prioritet först)
 ns.PVP_CLASS_RULES = {
 	WARLOCK = { { "Tremor Totem", 75, "Warlock: Fear / Howl of Terror / Seduction" }, { "Grounding Totem", 55, "Warlock: Fear / Death Coil" } },
-	PRIEST = { { "Tremor Totem", 75, "Priest: Psychic Scream / Mind Control" }, { "Grounding Totem", 45, "Priest: Mind Blast / Mana Burn" } },
+	PRIEST = { { "Tremor Totem", 75, "Priest: Psychic Scream" }, { "Grounding Totem", 45, "Priest: Mind Blast / Mana Burn" } },
 	ROGUE = { { "Poison Cleansing Totem", 65, "Rogue: poisons" }, { "Earthbind Totem", 50, "Rogue: keep your distance" } },
 	HUNTER = { { "Poison Cleansing Totem", 60, "Hunter: Serpent/Viper Sting" }, { "Earthbind Totem", 50, "Hunter: pet & kiting" },
 		{ "Windwall Totem", 40, "Hunter: reduces arrow damage" }, { "Stoneclaw Totem", 30, "Hunter: Stoneclaw taunts the pet" },
@@ -18,9 +18,11 @@ ns.PVP_CLASS_RULES = {
 	SHAMAN = { { "Grounding Totem", 60, "Shaman: Lightning Bolt / Purge" }, { "Earthbind Totem", 30, "Shaman: Ghost Wolf" } },
 }
 
--- Mobs/bossar som fearar, charmar eller söver (namn som i spelet, engelska klienten)
+-- Mobs/bossar som fearar, charmar eller söver (namn som i spelet, engelska klienten).
+-- Inte de som bara tar över spelare (Dominate Mind/Possess): Tremor pulsar inte bort mind control (se
+-- TREMOR_LOC_TYPES nedan). Därför saknas Flamewaker Protector, Baroness Anastari och Magister Kalendris.
 ns.FEAR_MOBS = {
-	"Magmadar", "Onyxia", "Nefarian", "Lord Victor Nefarius", "Princess Yauj", "Flamewaker Protector",
+	"Magmadar", "Onyxia", "Nefarian", "Lord Victor Nefarius", "Princess Yauj",
 	"Lady Illucia Barov", "Balnazzar", "Archimonde", "Anetheron", "Dreadlord", "Highborne Apparition",
 	"Scarlet Enchanter", "Death Singer", "Blighted Horror", "Dread Weaver", "Mist Howler",
 	"Pterrordax", "Frenzied Pterrordax", "Mosh'Ogg Lord", "Crushridge Enforcer",
@@ -37,11 +39,9 @@ ns.FEAR_MOBS = {
 	"Durgen Dirgehammer",
 	"Ras Frostwhisper",
 	"Hearthsinger Forresten",
-	"Baroness Anastari",
 	"The Beast",
 	"Urok Doomhowl",
 	"High Interrogator Gerstahn",
-	"Magister Kalendris",
 	"Captain Kromcrush",
 	"King Gordok",
 	"Cho'Rush the Observer",
@@ -61,14 +61,12 @@ ns.FEAR_INFO = {
 	["Durgen Dirgehammer"] = "AoE fear (fear, Hall of Thanes (13-20))",
 	["Onyxia"] = "Bellowing Roar (fear, Onyxia's Lair (40, Forever))",
 	["Ras Frostwhisper"] = "Fear (fear, Scholomance)",
-	["Lady Illucia Barov"] = "Dominate Mind (charm/MC, Scholomance)",
+	["Lady Illucia Barov"] = "Fear (fear, Scholomance)",
 	["Hearthsinger Forresten"] = "Enchanting Lullaby (sleep, Stratholme (Main Gate))",
 	["Balnazzar"] = "Deep Sleep (sleep, Stratholme (Main Gate))",
-	["Baroness Anastari"] = "Possess (charm/MC, Stratholme (Service Gate))",
 	["The Beast"] = "Fear (fear, Upper Blackrock Spire)",
 	["Urok Doomhowl"] = "Intimidating Roar (fear, Lower Blackrock Spire)",
 	["High Interrogator Gerstahn"] = "Psychic Scream (fear, Blackrock Depths)",
-	["Magister Kalendris"] = "Dominate Mind (charm/MC, Dire Maul (West))",
 	["Captain Kromcrush"] = "Intimidating Shout (fear, Dire Maul (North))",
 	["King Gordok"] = "Psychic Scream (fear, Dire Maul (North))",
 	["Cho'Rush the Observer"] = "Fear (ability not named) (fear, Dire Maul (North))",

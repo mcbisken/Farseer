@@ -202,7 +202,15 @@ end
 -- Quickslot-ram (b.border) döljs. Fungerar på säkra knappar (bara texturer läggs till).
 ---------------------------------------------------------------------------------------------------
 function T.SkinIcon(b, opts)
-	if not b or b.farseerSkinned or T.Classic() then return b end
+	if not b or b.farseerSkinned then return b end
+	if T.Classic() then
+		-- Klassiskt utseende: inget skal, men texterna ska fortfarande ligga ovanför cooldown-svepet
+		if b.cd and not b.farseerLifted then
+			b.farseerLifted = true
+			T.LiftText(b, b.cd, { "key", "count", "time", "label", "text" })
+		end
+		return b
+	end
 	b.farseerSkinned = true
 	opts = opts or {}
 	if b.border and b.border.SetTexture then b.border:SetTexture(nil); b.border:Hide() end

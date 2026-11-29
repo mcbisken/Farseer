@@ -68,13 +68,21 @@ local function refresh()
 	local level = ns.get(UnitLevel, "player") or 1
 	local lines = {}
 	local missing = SB:TrainerMissing(level)
-	if #missing == 0 then
+	local train = SB:FromTrainer(missing)
+	if #train == 0 then
 		table.insert(lines, "|cff40ff40You have everything the trainer can teach you at level " .. level .. ".|r")
 	else
 		table.insert(lines, "|cffffd100Waiting at the trainer now:|r")
+		for _, r in ipairs(train) do
+			table.insert(lines, string.format("  %s  rank %d  |cffaaaaaa(level %d)|r", r.spell, r.rank, r.level))
+		end
+	end
+	if #missing > #train then
+		table.insert(lines, "|cffffd100Not from the trainer (tome or quest):|r")
 		for _, r in ipairs(missing) do
-			local tag = r.source == "tome" and " |cffaaaaaa(tome)|r" or (r.source == "quest" and " |cffaaaaaa(quest)|r" or "")
-			table.insert(lines, string.format("  %s  rank %d  |cffaaaaaa(level %d)|r%s", r.spell, r.rank, r.level, tag))
+			if r.source then
+				table.insert(lines, string.format("  %s  rank %d  |cffaaaaaa(level %d, %s)|r", r.spell, r.rank, r.level, r.source))
+			end
 		end
 	end
 	local up = SB:TrainerUpcoming(level, math.min(60, level + 6))

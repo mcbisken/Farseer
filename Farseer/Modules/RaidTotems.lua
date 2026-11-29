@@ -33,17 +33,25 @@ RT.FALLBACK = {
 	{ "Grace of Air Totem", "Windwall Totem", "Grounding Totem", "Nature Resistance Totem", "Windfury Totem" },
 }
 
-local function dedupe(set, used)
+-- Skadetotems får stå dubbelt i en grupp (två Searing gör dubbel skada); buffar och rening ska inte det
+RT.STACKS = { ["Searing Totem"] = true, ["Magma Totem"] = true }
+
+-- used = raid-vida totems som redan är lagda, inGroup = totems som en annan shaman i samma grupp redan har
+local function dedupe(set, used, inGroup)
+	local function taken(t)
+		return (RT.RAID_WIDE[t] and used[t]) or (not RT.STACKS[t] and inGroup[t]) or false
+	end
 	local out = {}
 	for i, t in ipairs(set) do
-		if RT.RAID_WIDE[t] and used[t] then
+		if taken(t) then
 			t = nil
 			for _, alt in ipairs(RT.FALLBACK[i] or {}) do
-				if not (RT.RAID_WIDE[alt] and used[alt]) then t = alt break end
+				if not taken(alt) then t = alt break end
 			end
 			t = t or set[i]
 		end
 		if RT.RAID_WIDE[t] then used[t] = true end
+		inGroup[t] = true
 		out[i] = t
 	end
 	return out
@@ -104,10 +112,11 @@ function RT:Plan(roster)
 		local g = groups[gi]
 		local kind = g.kind
 		table.sort(g.shamans, function(a, b) return a.name < b.name end)
+		local inGroup = {}
 		for i, s in ipairs(g.shamans) do
 			local sets = self.SETS[kind]
 			table.insert(plan, { group = gi, kind = kind, shaman = s.name, me = s.me,
-				totems = dedupe(sets[(i - 1) % #sets + 1], used), melee = g.melee, caster = g.caster })
+				totems = dedupe(sets[(i - 1) % #sets + 1], used, inGroup), melee = g.melee, caster = g.caster })
 		end
 	end
 	table.sort(plan, function(a, b)

@@ -45,7 +45,7 @@ local function build(p)
 	local pos = UI.Button(p, "Reset positions", 160, 24, function()
 		for key, cfg in pairs(ns.char.bars) do
 			local d = ns.DEFAULTS.char.bars[key]
-			cfg.point, cfg.relPoint, cfg.x, cfg.y, cfg.scale = d.point, nil, d.x, d.y, d.scale
+			if d then cfg.point, cfg.relPoint, cfg.x, cfg.y, cfg.scale = d.point, nil, d.x, d.y, d.scale end
 		end
 		local a = ns.DEFAULTS.account.alert
 		ns.db.alert.point, ns.db.alert.relPoint, ns.db.alert.x, ns.db.alert.y = a.point, nil, a.x, a.y
@@ -66,7 +66,7 @@ local function build(p)
 		function(v) ns.Options:SetMinimapShown(v) end, "Left-click: settings. Right-click: unlock. Middle-click: PvE/PvP."))
 	mm:SetPoint("TOPLEFT", gh, "BOTTOMLEFT", 0, -6)
 	local auto = track(UI.Check(p, "Auto PvE/PvP by zone", function() return ns.char.autoMode end,
-		function(v) ns.char.autoMode = v end))
+		function(v) ns.char.autoMode = v; if v and ns.isShaman then ns.Bars:AutoMode() end end))
 	auto:SetPoint("TOPLEFT", mm, "BOTTOMLEFT", 0, 0)
 	-- Rutnät när ramarna är upplåsta
 	local grid = ns.db.grid
@@ -105,6 +105,7 @@ local function build(p)
 	local c3 = track(UI.Check(p, "Prefer Water Shield", function() return rem.preferWaterShield end, function(v)
 		rem.preferWaterShield = v
 		ns.Reminders:Refresh()
+		ns.MacroEngine:RefreshSoon(1.5)   -- FS Shield
 	end, "The shield button and the FS Shield macro use Water Shield (if you have the talent)."))
 	c3:SetPoint("TOPLEFT", c4, "BOTTOMLEFT", 0, 0)
 	local c6 = track(UI.Check(p, "Water Shield in groups", function() return rem.waterInGroup end, function(v)

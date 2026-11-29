@@ -72,6 +72,9 @@ function ns.Slash(msg)
 			ns.print("templates: %s", table.concat(ids, ", "))
 			return
 		end
+		-- Utan egna val: mallens eget lager (Totems & counters är gjord för Shift), inte det som senast
+		-- valdes på Keybinds-fliken
+		if not opts then opts = { mod = p.layer or "", keep = p.layer ~= nil } end
 		local n, errors, kept = ns.BindingEngine:Apply(p.id, opts)
 		ns.print("%s: %d keybinds set%s.%s", p.name, n, (kept or 0) > 0 and (", " .. kept .. " kept") or "",
 			#errors > 0 and (" Errors: " .. table.concat(errors, "; ")) or "")

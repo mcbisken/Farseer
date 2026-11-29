@@ -82,8 +82,11 @@ function BE:Options()
 end
 
 -- Är det Farseer som har bundit tangenten? (sådant får skrivas över även i "behåll mina")
-local function ours(action)
-	return action:find("^CLICK Farseer") ~= nil or action:find("^MACRO FS ") ~= nil
+-- Spells (Earthbind Totem på Shift+3 ...) syns bara som "SPELL namn": de är våra om tangenten ligger i
+-- backupen, alltså om Farseer har ändrat den
+local function ours(action, key)
+	if action:find("^CLICK Farseer") ~= nil or action:find("^MACRO FS ") ~= nil then return true end
+	return action:find("^SPELL ") ~= nil and key ~= nil and ns.char.bindBackup[key] ~= nil
 end
 
 -- Krockar makrots modifier-grenar med tangentens modifierare? Returnerar t.ex. "shift" eller nil
@@ -129,7 +132,7 @@ function BE:Plan(id, opts)
 			e.cur = self:Current(key)
 			if used[key] then
 				e.skip = "key used twice"
-			elseif opts.keep and e.cur and not ours(e.cur) then
+			elseif opts.keep and e.cur and not ours(e.cur, key) then
 				e.skip = "kept"
 			end
 			used[key] = true

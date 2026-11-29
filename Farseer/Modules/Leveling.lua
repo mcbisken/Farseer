@@ -19,7 +19,8 @@ end
 
 function LV:AnnounceTrainer(level)
 	if not cfg().announce then return end
-	local list = ns.Spellbook:TrainerMissing(level)
+	-- Tomes och totem-quests finns inte hos trainern: de ger inget meddelande vid varje inloggning
+	local list = ns.Spellbook:FromTrainer(ns.Spellbook:TrainerMissing(level))
 	if #list == 0 then return end
 	ns.print("|cffffd100%d|r new ranks/spells waiting at the trainer: %s", #list, self:TrainerText(list))
 end
@@ -365,7 +366,8 @@ function LV:Checklist()
 	end
 	-- Trainern
 	local missing = ns.Spellbook:TrainerMissing()
-	add(#missing == 0, #missing == 0 and "All ranks from the trainer" or (#missing .. " ranks waiting at the trainer"),
+	local train = ns.Spellbook:FromTrainer(missing)
+	add(#train == 0, #train == 0 and "All ranks from the trainer" or (#train .. " ranks waiting at the trainer"),
 		#missing > 0 and self:TrainerText(missing) or nil)
 	return out
 end

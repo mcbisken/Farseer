@@ -340,7 +340,7 @@ function OP:BuildMinimap()
 			ns.setLocked(not ns.char.locked)
 			ns.print(ns.char.locked and "bars locked." or "bars unlocked — drag to move, right-click the icon again to lock.")
 		elseif button == "MiddleButton" then
-			if ns.Bars then ns.Bars:SetMode(ns.Bars:Mode() == "PVP" and "PVE" or "PVP") end
+			if ns.Bars then ns.Bars:SetMode(ns.Bars:WantedMode() == "PVP" and "PVE" or "PVP") end
 		else
 			OP:Toggle()
 		end
@@ -410,5 +410,8 @@ function Farseer_OnCompartmentLeave() GameTooltip:Hide() end
 function OP:OnLogin()
 	self:BuildMinimap()
 	self:RegisterSettings()
-	ns.listen("MODE_CHANGED", function() UI.RefreshCurrent() end)
+	-- Den öppna fliken visar annars gamla värden efter en laddad profil, ett spec-byte eller lås/lås upp
+	for _, msg in ipairs({ "MODE_CHANGED", "PROFILE_LOADED", "SPEC_CHANGED", "LOCK_CHANGED" }) do
+		ns.listen(msg, function() UI.RefreshCurrent() end)
+	end
 end

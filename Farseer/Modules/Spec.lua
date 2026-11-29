@@ -73,7 +73,7 @@ function SP:TalentPoints()
 	if ok and pts then return pts end
 	ok, pts = pcall(specInfoPoints)
 	if ok and pts and (pts[1] > 0 or pts[2] > 0 or pts[3] > 0) then return pts end
-	if not GetTalentTabInfo then return pts end
+	if not GetTalentTabInfo then return (ok and type(pts) == "table") and pts or nil end
 	local pts, any = {}, false
 	for i = 1, 3 do
 		local ok, a, _, c, _, e = ns.getAll(GetTalentTabInfo, i)

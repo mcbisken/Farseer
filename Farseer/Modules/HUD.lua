@@ -24,7 +24,7 @@ local swingOff               -- { start, dur } för off-hand
 local busy = {}              -- [spell] = { at = casttid } medan spellen har cooldown (egen klocka)
 local icons, ripRows = {}, {}
 local riptides = {}          -- [mål] = starttid
-local flame                  -- { start, dur, guid }
+local flame                  -- { start, dur, guid, name }: guid = ditt target, name = castad på någon annan
 local swing                  -- { start, dur }
 local sent = {}              -- [castGUID] = målets namn
 local lastSentTarget
@@ -251,6 +251,8 @@ function HU:UpdateTimers()
 	if fs and fs > 0 then
 		local tg = ns.get(UnitGUID, "target")
 		if flame.guid and tg and tg ~= flame.guid then fs = nil end
+		-- Castad på mouseover/focus: visas bara när du har det målet som target
+		if fs and flame.name and ns.get(UnitName, "target") ~= flame.name then fs = nil end
 	end
 	if fs and fs > 0 then
 		fsBar:SetValue(fs / flame.dur)
@@ -316,7 +318,11 @@ function HU:OnCast(name, castGUID)
 	if castGUID then sent[castGUID] = nil end
 	self:OnReadyCast(name)
 	if name == "Flame Shock" then
-		flame = { start = now, dur = ns.FLAME_SHOCK_DUR or 12, guid = ns.get(UnitGUID, "target") }
+		-- FS FlameShock castar på mouseover först: då hör timern till det målet, inte till ditt target
+		local tname = ns.get(UnitName, "target")
+		local onTarget = who == nil or tname == nil or who == tname
+		flame = { start = now, dur = ns.FLAME_SHOCK_DUR or 12,
+			guid = onTarget and ns.get(UnitGUID, "target") or nil, name = (not onTarget) and who or nil }
 	elseif name == "Riptide" then
 		riptides[who or "target"] = now
 	elseif name == "Chain Heal" and who then
@@ -346,12 +352,20 @@ function HU:OnSwing(dur, kind)
 end
 
 -- Flurry-laddningar: tal när det går att läsa, annars det råa secret-värdet (spelet ritar det)
+local flurryDef, flurryAt = nil, -100
 function HU:ShowFlurry()
 	local PC = ns.Procs
 	local fs = swingBar.flurry
 	if not (PC and PC.playerAura) then fs:SetText("") return end
-	local def
-	for _, d in ipairs(PC.PROCS or {}) do if d.key == "flurry" then def = d end end
+	-- Låsta auror (strid): varje läsning kastar ett fel (sex per försök), så försök två gånger per sekund
+	-- i stället för tio. Det som står på baren står kvar emellan.
+	local now = GetTime()
+	if PC.aurasSecret and PC.aurasSecret() and now - flurryAt < 0.5 then return end
+	flurryAt = now
+	if not flurryDef then
+		for _, d in ipairs(PC.PROCS or {}) do if d.key == "flurry" then flurryDef = d end end
+	end
+	local def = flurryDef
 	local a = def and PC.playerAura(def.ids, def.name)
 	if not PC.present(a) then fs:SetText("") return end
 	local n, raw = PC.applications(a)
@@ -398,6 +412,10 @@ castFrame:SetScript("OnEvent", function(_, event, unit, a2, a3, a4)
 			end
 		elseif event == "UNIT_SPELLCAST_START" then
 			if swing and InCombatLockdown() then swing, swingOff = nil, nil end
+		elseif event == "UNIT_SPELLCAST_FAILED" or event == "UNIT_SPELLCAST_INTERRUPTED" then
+			-- Casten blev aldrig av: målet behövs inte (annars växer listan hela sessionen)
+			local guid = ns.clean(a2)
+			if guid then sent[guid] = nil end
 		end
 	end)
 	if not ok then ns.report(err) end
@@ -412,7 +430,8 @@ function HU:Refresh() self:Layout() end
 
 function HU:OnShamanLogin()
 	self:Build()
-	for _, e in ipairs({ "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_START" }) do
+	for _, e in ipairs({ "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_START",
+		"UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED" }) do
 		pcall(castFrame.RegisterUnitEvent, castFrame, e, "player")
 	end
 	ns.on("PLAYER_SWING", function(_, dur, kind) HU:OnSwing(dur, kind) end)

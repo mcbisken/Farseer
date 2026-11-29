@@ -141,10 +141,11 @@ local function build(p)
 
 	local apply = UI.Button(p, "Apply template", 170, 28, function()
 		local preset = BE:Preset(sel)
-		local o = BE:Options()
+		-- Mallen och valen frågan gäller (du kan klicka på en annan mall medan rutan är uppe)
+		local id, o = sel, ns.copy(BE:Options())
 		UI.Confirm("Bind \"" .. preset.name .. "\"" .. (o.mod ~= "" and (" on " .. LAYER_TEXT[o.mod]) or "") .. "? "
 			.. (o.keep and "Only free keys are used." or "The keys in the list are overwritten.") .. " A backup is saved.", function()
-			local n, errors, kept = BE:Apply(sel)
+			local n, errors, kept = BE:Apply(id, o)
 			ns.print("%s: %d keybinds set%s.%s", preset.name, n, (kept or 0) > 0 and (", " .. kept .. " kept") or "",
 				#errors > 0 and (" Errors: " .. table.concat(errors, "; ")) or "")
 			refreshDetails()
@@ -159,7 +160,11 @@ local function build(p)
 		end)
 	end)
 	restore:SetPoint("LEFT", apply, "RIGHT", 8, 0)
-	local kb = UI.Button(p, "Key binding mode", 160, 28, function() ns.KeyMode:Toggle() end,
+	local kb = UI.Button(p, "Key binding mode", 160, 28, function()
+		-- Fönstret ligger över barerna: stäng det, annars binds tangenter till knappar som ligger under det
+		if not ns.KeyMode:Active() and not InCombatLockdown() then ns.Options:Hide() end
+		ns.KeyMode:Toggle()
+	end,
 		"Hover any Farseer button and press a key to bind it (Shift/Ctrl/Alt work). Delete clears it, Escape is done. Also /farseer kb.")
 	kb:SetPoint("LEFT", restore, "RIGHT", 8, 0)
 	local mk = UI.Button(p, "Create macros only", 170, 28, function()

@@ -152,6 +152,168 @@ local function decompress(b)
 end
 
 ---------------------------------------------------------------------------------------------------
+-- Sanering: en profil kan komma från en text som någon annan har skrivit. Värden därifrån hamnar i
+-- makrotexter, på säkra knappar och i sparad data, så bara det som ser ut som Farseers egen data släpps in:
+-- strängar utan radbrytningar/styrtecken (utom egna makrons text), ändliga tal, fält med samma typ som
+-- standardvärdet, och situationer/egna makron/fear-mobs/bossregler med rätt form.
+---------------------------------------------------------------------------------------------------
+local MAX_TEXT, MAX_MACRO = 400, 1023
+local POINTS = { TOPLEFT = true, TOP = true, TOPRIGHT = true, LEFT = true, CENTER = true, RIGHT = true,
+	BOTTOMLEFT = true, BOTTOM = true, BOTTOMRIGHT = true }
+
+local function cleanText(s, max)
+	s = s:gsub("%c", " ")
+	if #s > (max or MAX_TEXT) then s = s:sub(1, max or MAX_TEXT) end
+	return s
+end
+
+local function clean(v, depth)
+	local t = type(v)
+	if t == "string" then return cleanText(v) end
+	if t == "number" then
+		if v ~= v or v == math.huge or v == -math.huge then return nil end
+		return v
+	end
+	if t == "boolean" then return v end
+	if t == "table" and depth < 20 then
+		local out = {}
+		for k, x in pairs(v) do
+			local key = clean(k, depth + 1)
+			if type(key) == "string" or type(key) == "number" then out[key] = clean(x, depth + 1) end
+		end
+		return out
+	end
+	return nil
+end
+
+-- Tar bort fält vars typ inte stämmer med standardvärdet (merge fyller sedan i standardvärdet). Listor
+-- (counterTotems) behåller bara poster av samma typ som standardlistans.
+local function conform(v, d)
+	if d[1] ~= nil then
+		local want = type(d[1])
+		for i = #v, 1, -1 do
+			if type(v[i]) ~= want then table.remove(v, i) end
+		end
+		return
+	end
+	for k, dv in pairs(d) do
+		local x = v[k]
+		if x ~= nil then
+			if type(x) ~= type(dv) then
+				v[k] = nil
+			elseif type(dv) == "table" and next(dv) ~= nil then
+				conform(x, dv)
+			end
+		end
+	end
+end
+
+local function cleanSituations(v)
+	if type(v) ~= "table" then return nil end
+	local out = {}
+	for mode, list in pairs(v) do
+		if (mode == "PVE" or mode == "PVP") and type(list) == "table" then
+			local good = {}
+			for _, s in ipairs(list) do
+				if type(s) == "table" and type(s.name) == "string" then
+					local e = {}
+					for k, x in pairs(s) do
+						if type(x) ~= "table" then e[k] = x end
+					end
+					if e.desc ~= nil and type(e.desc) ~= "string" then e.desc = nil end
+					e.totems = {}
+					for _, totem in ipairs(type(s.totems) == "table" and s.totems or {}) do
+						if type(totem) == "string" and totem ~= "" then table.insert(e.totems, totem) end
+					end
+					table.insert(good, e)
+				end
+			end
+			out[mode] = good
+		end
+	end
+	return out
+end
+
+local function cleanBars(v)
+	if type(v) ~= "table" then return nil end
+	for key, b in pairs(v) do
+		if type(b) ~= "table" then
+			v[key] = nil
+		else
+			if b.point ~= nil and not POINTS[b.point] then b.point = nil end
+			if b.relPoint ~= nil and not POINTS[b.relPoint] then b.relPoint = nil end
+			for _, f in ipairs({ "x", "y", "scale", "size", "perRow" }) do
+				if b[f] ~= nil and type(b[f]) ~= "number" then b[f] = nil end
+			end
+			if b.scale then b.scale = math.max(0.3, math.min(3, b.scale)) end
+			if b.size then b.size = math.max(10, math.min(100, b.size)) end
+			if b.perRow then b.perRow = math.max(1, math.min(20, math.floor(b.perRow))) end
+		end
+	end
+	return v
+end
+
+-- Makroinställningarna: bara de kända fälten (inte t.ex. owner, som är karaktärens GUID)
+local function macroSettings(src)
+	local out = {}
+	if type(src) ~= "table" then return out end
+	for k, d in pairs(ns.DEFAULTS.account.macros) do
+		local v = src[k]
+		if k == "ranks" then
+			out.ranks = {}
+			for spell, r in pairs(type(v) == "table" and v or {}) do
+				if type(spell) == "string" and type(r) == "number" and r == r then
+					out.ranks[cleanText(spell)] = math.max(1, math.min(20, math.floor(r)))
+				end
+			end
+		elseif v ~= nil and type(v) == type(d) then
+			out[k] = v
+		end
+	end
+	return out
+end
+
+-- Gör en säker kopia av en profil (se ovan). Förändrar inte p.
+function PR.Sanitize(p)
+	local out = { v = tonumber(p.v) or 1 }
+	if type(p.addon) == "string" then out.addon = cleanText(p.addon, 40) end
+	if type(p.saved) == "string" then out.saved = cleanText(p.saved, 40) end
+	local char = clean(p.char, 0) or {}
+	char.situations = cleanSituations(char.situations)
+	char.bars = cleanBars(char.bars)
+	for _, k in ipairs(PR.CHAR_KEYS) do
+		local d = ns.DEFAULTS.char[k]
+		if type(d) == "table" and type(char[k]) == "table" then conform(char[k], d) end
+	end
+	out.char = char
+	out.macros = macroSettings(p.macros)
+	if type(p.custom) == "table" then
+		out.custom = {}
+		for _, c in ipairs(p.custom) do
+			if type(c) == "table" and type(c.name) == "string" and type(c.body) == "string" then
+				table.insert(out.custom, { name = cleanText(c.name, 16), body = c.body:sub(1, MAX_MACRO),
+					perChar = c.perChar == true })
+			end
+		end
+	end
+	if type(p.fearMobs) == "table" then
+		out.fearMobs = {}
+		for k, name in pairs(p.fearMobs) do
+			if type(k) == "string" and type(name) == "string" then out.fearMobs[cleanText(k):lower()] = cleanText(name) end
+		end
+	end
+	if type(p.bossRules) == "table" then
+		out.bossRules = {}
+		for k, r in pairs(p.bossRules) do
+			if type(k) == "string" and type(r) == "table" and type(r.name) == "string" and type(r.totem) == "string" then
+				out.bossRules[cleanText(k):lower()] = { name = cleanText(r.name), totem = cleanText(r.totem) }
+			end
+		end
+	end
+	return out
+end
+
+---------------------------------------------------------------------------------------------------
 -- Profiler
 ---------------------------------------------------------------------------------------------------
 function PR:Snapshot()
@@ -161,7 +323,7 @@ function PR:Snapshot()
 		v = 1,
 		addon = ns.VERSION,
 		char = char,
-		macros = ns.copy(ns.db.macros),
+		macros = macroSettings(ns.db.macros),
 		custom = ns.copy(ns.db.custom),
 		fearMobs = ns.copy(ns.db.fearMobs),
 		bossRules = ns.copy(ns.db.bossRules),
@@ -184,6 +346,8 @@ end
 function PR:Apply(p, opts)
 	if type(p) ~= "table" or type(p.char) ~= "table" then return false, "not a Farseer profile" end
 	if InCombatLockdown() then return false, "can't switch profiles in combat" end
+	-- Även sparade profiler: de kan ha importerats av en äldre version
+	p = PR.Sanitize(p)
 	for _, k in ipairs(self.CHAR_KEYS) do
 		local v, d = p.char[k], ns.DEFAULTS.char[k]
 		if v ~= nil and (d == nil or type(v) == type(d)) then
@@ -251,9 +415,16 @@ function PR:Delete(name)
 	if ns.char.profile == name then ns.char.profile = nil end
 end
 
+-- name = en sparad profil (nil om den inte finns), utan namn = det som gäller nu
 function PR:Export(name)
-	local p = name and ns.db.profiles[name] or self:Snapshot()
-	if not p then return nil end
+	local p
+	if name ~= nil then p = ns.db.profiles[name] else p = self:Snapshot() end
+	if type(p) ~= "table" then return nil end
+	-- En profil sparad av en äldre version kan innehålla kontomakronas ägare (karaktärens GUID): inte med
+	if type(p.macros) == "table" and p.macros.owner ~= nil then
+		p = ns.copy(p)
+		p.macros.owner = nil
+	end
 	local raw = PR.Serialize(p)
 	local z = compress(raw)
 	if z and #z < #raw then return "FS2:" .. z end
@@ -278,14 +449,21 @@ function PR:Decode(text)
 	local p, perr = PR.Deserialize(raw)
 	if not p then return nil, perr end
 	if type(p) ~= "table" or type(p.char) ~= "table" then return nil, "not a Farseer profile" end
-	return p
+	return PR.Sanitize(p)
 end
 
+-- Sparar texten som en profil. Finns namnet redan får den nya ett eget ("Import 2"): en import skriver
+-- aldrig över en profil du har (den kan vara kopplad till en spec och laddas då automatiskt).
 function PR:Import(text, name)
 	local p, err = self:Decode(text)
 	if not p then return false, err end
-	name = ns.trim(name or "")
+	name = cleanText(ns.trim(name or ""), 40)
 	if name == "" then name = "Import" end
+	local base, n = name, 1
+	while ns.db.profiles[name] ~= nil do
+		n = n + 1
+		name = base .. " " .. n
+	end
 	p.saved = date and date("%Y-%m-%d %H:%M") or ""
 	ns.db.profiles[name] = p
 	return true, name

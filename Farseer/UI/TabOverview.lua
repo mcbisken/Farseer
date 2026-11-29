@@ -64,7 +64,7 @@ local function build(p)
 	local buttons = {
 		{ "Unlock / lock bars", function() ns.setLocked(not ns.char.locked) end,
 			"Unlocked: drag the bars and the warning box to move them." },
-		{ "Toggle PvE / PvP", function() ns.Bars:SetMode(ns.Bars:Mode() == "PVP" and "PVE" or "PVP") end,
+		{ "Toggle PvE / PvP", function() ns.Bars:SetMode(ns.Bars:WantedMode() == "PVP" and "PVE" or "PVP") end,
 			"Switches which situation buttons are shown." },
 		{ "Test warning", function() ns.Alert:Test() end, "Shows a sample warning with sound." },
 		{ "Update macros", function()

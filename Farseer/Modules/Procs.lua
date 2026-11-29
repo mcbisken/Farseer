@@ -1792,9 +1792,10 @@ function PC:OnUnitCast(event, unit)
 	end
 end
 
+local CAST_UNITS = { "target", "focus" }
 function PC:CurrentCast()
 	local now = GetTime()
-	for _, unit in ipairs({ "target", "focus" }) do
+	for _, unit in ipairs(CAST_UNITS) do
 		local c = casts[unit]
 		if c then
 			if (c.ends and c.ends < now) or now - c.start > 15 then casts[unit] = nil else return c end
@@ -1865,6 +1866,21 @@ function PC:OnDiminish(unit, info)
 		dur = (type(dur) == "number" and dur > 0) and dur or (ns.DR_RESET or 18),
 		level = level, immune = ns.field(info, "isImmune") == true,
 	}
+end
+
+-- När GUID:t inte går att läsa (secret) sparas DR under enhetens namn ("target"): den posten gäller den
+-- som var target då, inte nästa target.
+function PC:ForgetDR(unit) dr[unit] = nil end
+
+-- Enheter vi aldrig tittar på igen (nameplates, arenafiender) rensas aldrig av Diminish: töm det som gått ut
+function PC:PruneDR()
+	local now = GetTime()
+	for key, cats in pairs(dr) do
+		for cat, d in pairs(cats) do
+			if d.start + d.dur <= now then cats[cat] = nil end
+		end
+		if next(cats) == nil then dr[key] = nil end
+	end
 end
 
 -- DR på enheten: { { name, text, left } }
@@ -1949,14 +1965,20 @@ function PC:SetShown(show)
 	self:Layout()
 end
 
-function PC:Refresh()
-	self:Layout()
+-- Spelets aura-containrar: byggs (en gång) och får storlek/synlighet. Bara utanför strid och när aurorna
+-- går att läsa; varje del kontrollerar det själv.
+function PC:SetupBoxes()
 	self:SetupMaelstromBox()
 	self:StyleMaelstromBox()
 	self:SetupShieldBox()
 	self:StyleShieldBox()
 	self:SetupProcBoxes()
 	self:StyleProcBoxes()
+end
+
+function PC:Refresh()
+	self:Layout()
+	self:SetupBoxes()
 	self:Update()
 end
 
@@ -1988,6 +2010,7 @@ function PC:OnShamanLogin()
 	ns.on("MIRROR_TIMER_STOP", function(_, timer) PC:OnMirrorStop(timer) end)
 	ns.on("PLAYER_TARGET_CHANGED", function()
 		casts.target = nil
+		PC:ForgetDR("target")
 		-- Purge-ikonen gällde det gamla targetet (i strid kan det nya ofta inte läsas: visa inget hellre än fel)
 		if icons.purge then icons.purge.buffs = nil; setShown(icons.purge, false) end
 		-- Stormstrike-debuffen sitter på det gamla targetet
@@ -1998,38 +2021,31 @@ function PC:OnShamanLogin()
 		local c = hostile("target") and PC:ReadCast("target")
 		if c then c.unit = "target"; casts.target = c end
 	end)
-	ns.on("PLAYER_FOCUS_CHANGED", function() casts.focus = nil end)
+	ns.on("PLAYER_FOCUS_CHANGED", function()
+		casts.focus = nil
+		PC:ForgetDR("focus")
+		-- Nytt focus mitt i en cast: visa den (som för target)
+		local c = hostile("focus") and PC:ReadCast("focus")
+		if c then c.unit = "focus"; casts.focus = c end
+	end)
 	ns.on("SPELL_UPDATE_COOLDOWN", function(_, id) PC:OnCooldownEvent(id) end)
 	ns.on("UNIT_SPELL_DIMINISH_CATEGORY_STATE_UPDATED", function(_, unit, info) PC:OnDiminish(unit, info) end)
 	ns.listen("COMBAT_START", function() wf.count = 0 end)
 	ns.listen("COMBAT_END", function()
 		wipe(purgeWarned); manaArmed = true
-		PC:SetupMaelstromBox()
-		PC:StyleMaelstromBox()
-		PC:SetupShieldBox()
-		PC:StyleShieldBox()
-		PC:SetupProcBoxes()
-		PC:StyleProcBoxes()
+		PC:PruneDR()
+		PC:SetupBoxes()
 	end)
 	-- Ny spec: buffar som setts förut kanske inte kommer längre
 	ns.listen("SPEC_CHANGED", function(_, first)
 		if not first and ns.char then ns.char.procSeen = {} end
-	end)
-	ns.on("SPELLS_CHANGED", function()
-		if not InCombatLockdown() then
-			PC:SetupMaelstromBox(); PC:StyleMaelstromBox()
-			PC:SetupShieldBox(); PC:StyleShieldBox()
-			PC:SetupProcBoxes(); PC:StyleProcBoxes()
-		end
 	end)
 	-- En encounter- eller PvP-låsning kan släppa efter striden: containrarna byggs när aurorna öppnas
 	-- (händelsen kommer efter att låsningen släppt; en kort väntan så att C_Secrets hunnit ändras)
 	ns.on("ADDON_RESTRICTION_STATE_CHANGED", function()
 		C_Timer.After(0.2, function()
 			if InCombatLockdown() or aurasSecret() then return end
-			PC:SetupMaelstromBox(); PC:StyleMaelstromBox()
-			PC:SetupShieldBox(); PC:StyleShieldBox()
-			PC:SetupProcBoxes(); PC:StyleProcBoxes()
+			PC:SetupBoxes()
 		end)
 	end)
 	ns.listen("BARS_LAYOUT", function() PC:Layout() end)

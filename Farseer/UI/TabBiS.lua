@@ -45,6 +45,7 @@ local STATUS = {
 local content, rows, summary, specButtons, phaseButtons, notes = nil, {}, nil, {}, {}, nil
 local ROW_H = 46
 local pendingRefresh = false
+local requested = {}   -- [itemID] = true: itemdata begärd (en gång per session)
 
 local function owned(id)
 	if not id then return false end
@@ -184,8 +185,8 @@ function refresh()
 	for _, r in ipairs(rows) do r:Hide() end
 	local list = currentList()
 	if not list then
-		summary:SetText("|cffffb040No list published for this phase yet.|r The Forever raids (Onyxia's Lair, Hyjal Summit, "
-			.. "Barrow Deeps) open December 9; the list will be filled in once the loot tables are known.")
+		summary:SetText("|cffffb040No list published for this phase yet.|r It will be filled in once the loot tables of "
+			.. "the Forever raids (Onyxia's Lair, Hyjal Summit, Barrow Deeps) are known.")
 		content:SetHeight(10)
 		return
 	end
@@ -197,7 +198,12 @@ function refresh()
 		r.slot:SetText(SLOT_NAME[e.slot] or e.slot or "")
 		if e.id then
 			r.icon:SetTexture((C_Item and ns.get(C_Item.GetItemIconByID, e.id)) or 134400)
-			if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, e.id) end
+			-- En gång per item: varje begäran ger en ITEM_DATA_LOAD_RESULT som ritar om listan, och en ny
+			-- begäran vid varje omritning skulle hålla det igång så länge fliken är öppen
+			if not requested[e.id] and C_Item and C_Item.RequestLoadItemDataByID then
+				requested[e.id] = true
+				pcall(C_Item.RequestLoadItemDataByID, e.id)
+			end
 		else
 			r.icon:SetTexture(134400)
 		end
@@ -264,7 +270,10 @@ local function build(p)
 	end, "Show links to the guides the list is based on.")
 	src:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", 0, 0)
 
-	ns.on("ITEM_DATA_LOAD_RESULT", function()
+	ns.on("ITEM_DATA_LOAD_RESULT", function(_, itemID)
+		-- Bara items i listan (väskor, auktionshus och andra addons laddar också itemdata)
+		itemID = ns.clean(itemID)
+		if type(itemID) == "number" and not requested[itemID] then return end
 		if pendingRefresh then return end
 		pendingRefresh = true
 		C_Timer.After(0.3, function()

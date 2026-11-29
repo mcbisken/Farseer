@@ -17,7 +17,7 @@ local plates = {}
 local fearNames, bossRules, dispelMobs = {}, {}, {}
 local locHold = 0
 local combatStart
-local dispelCache = { poison = 0, disease = 0, who = nil, dirty = true }
+local dispelCache = { poison = 0, disease = 0, whoPoison = nil, whoDisease = nil, dirty = true }
 local lastTop
 
 function AD:RebuildLists()
@@ -128,7 +128,7 @@ end
 
 local function scanDispels()
 	dispelCache.dirty = false
-	dispelCache.poison, dispelCache.disease, dispelCache.who = 0, 0, nil
+	dispelCache.poison, dispelCache.disease, dispelCache.whoPoison, dispelCache.whoDisease = 0, 0, nil, nil
 	if not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then return end
 	-- I strid kan auror vara secret: läsningen kastar då och ns.get ger nil, så loopen bryts
 	-- (bästa möjliga: auror som spelet låter oss läsa räknas ändå).
@@ -144,10 +144,10 @@ local function scanDispels()
 				if type(an) == "string" and ns.NEVER_CLEANSE and ns.NEVER_CLEANSE[an] then dn = nil end
 				if dn == "Poison" then
 					dispelCache.poison = dispelCache.poison + 1
-					dispelCache.who = dispelCache.who or ns.get(UnitName, unit)
+					dispelCache.whoPoison = dispelCache.whoPoison or ns.get(UnitName, unit)
 				elseif dn == "Disease" then
 					dispelCache.disease = dispelCache.disease + 1
-					dispelCache.who = dispelCache.who or ns.get(UnitName, unit)
+					dispelCache.whoDisease = dispelCache.whoDisease or ns.get(UnitName, unit)
 				end
 			end
 		end
@@ -178,15 +178,25 @@ function AD:Evaluate()
 	local cfg = ns.char.advisor
 	if not cfg.enabled or not ns.isShaman then
 		ns.Bars:Highlight({})
+		ns.Bars:Recommend(nil)
 		ns.Alert:Hide()
 		return {}
 	end
 	local recs = {}
+	-- [element] = högsta prio bland föreslagna totems som redan står. Två förslag i samma element kan inte
+	-- stå samtidigt: utan det här byter rutan fram och tillbaka mellan dem (Earthbind ute -> "TREMOR!",
+	-- Tremor ute -> "EARTHBIND!" ...).
+	local held = {}
+	local function hold(totem, prio)
+		local el = ns.Spellbook:TotemElement(totem)
+		if el and (not held[el] or prio > held[el]) then held[el] = prio end
+	end
 	-- kind: "critical" (varningsrutan med prio critical), "quiet" (bara glöd, ingen ruta utanför strid), nil = advice
 	local function add(totem, prio, reason, extra, kind)
 		if not totem or not ns.Spellbook:Knows(totem) then return end
-		if ns.Totems:Active(totem) then return end
-		-- Buffen finns redan på dig från någon annan (t.ex. en annan shamans Fire Resistance i Molten Core)
+		if ns.Totems:Active(totem) then hold(totem, prio) return end
+		-- Buffen finns redan på dig från någon annan (t.ex. en annan shamans Fire Resistance i Molten Core).
+		-- Den upptar inte din egen slot, så den håller inte elementet.
 		if ns.Totems:BuffState(totem) == true then return end
 		local r = recs[totem]
 		if not r or prio > r.prio then
@@ -225,7 +235,9 @@ function AD:Evaluate()
 					add("Tremor Totem", 70 + bonus, fearNames[lname] .. (what and (": " .. what) or " can fear/charm/sleep"))
 				end
 				if cfg.dispel and dispelMobs[lname] then
-					for _, d in ipairs(dispelMobs[lname]) do add(d[1], 40 + bonus, d[2]) end
+					-- Som fear-mobs: ruta och ljud bara när mobben är i strid med dig, annars bara glöd
+					local kind = not AD:EngagedMob(unit) and "quiet" or nil
+					for _, d in ipairs(dispelMobs[lname]) do add(d[1], 40 + bonus, d[2], nil, kind) end
 				end
 				if cfg.boss and bossRules[lname] then
 					add(bossRules[lname].totem, 50 + bonus, bossRules[lname].reason, nil, resistKind)
@@ -250,14 +262,20 @@ function AD:Evaluate()
 		if dispelCache.dirty then scanDispels() end
 		if dispelCache.poison > 0 then
 			add("Poison Cleansing Totem", 45 + math.min(dispelCache.poison, 5) * 3,
-				string.format("Poison on %s%s", dispelCache.who or "the group",
+				string.format("Poison on %s%s", dispelCache.whoPoison or "the group",
 					dispelCache.poison > 1 and (" (+" .. (dispelCache.poison - 1) .. ")") or ""))
 		end
 		if dispelCache.disease > 0 then
 			add("Disease Cleansing Totem", 45 + math.min(dispelCache.disease, 5) * 3,
-				string.format("Disease on %s%s", dispelCache.who or "the group",
+				string.format("Disease on %s%s", dispelCache.whoDisease or "the group",
 					dispelCache.disease > 1 and (" (+" .. (dispelCache.disease - 1) .. ")") or ""))
 		end
+	end
+
+	-- Ett förslag vars element redan hålls av ett minst lika viktigt förslag som står: inget att göra
+	for totem, r in pairs(recs) do
+		local el = ns.Spellbook:TotemElement(totem)
+		if el and held[el] and held[el] >= r.prio then recs[totem] = nil end
 	end
 
 	-- Markera knappar (alla förslag glöder; "quiet" ger ingen varningsruta)
@@ -272,7 +290,7 @@ function AD:Evaluate()
 	-- 5. Inga totems i strid (solo utanför instanser: tyst om soloQuiet)
 	local noTotems
 	local soloQuiet = cfg.soloQuiet and not ns.Alert:InGroupOrInstance()
-	if cfg.noTotems and not soloQuiet and combatStart and now - combatStart > 8 and ns.Totems:Count() == 0 then
+	if cfg.noTotems and not soloQuiet and combatStart and now - combatStart > 8 and not ns.Totems:AnyStanding() then
 		local rec = ns.Bars:LoadedIndex() or 1
 		noTotems = ns.Bars:Situation(rec)
 	end
@@ -311,6 +329,8 @@ function AD:Evaluate()
 			end
 		end
 		ns.Bars:Recommend(idx, why)
+	elseif not cfg.groupComp then
+		ns.Bars:Recommend(nil)
 	end
 	return recs
 end

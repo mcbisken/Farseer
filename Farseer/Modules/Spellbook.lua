@@ -177,23 +177,43 @@ function SB:KnownRank(name)
 	return best
 end
 
--- Ranker/spells hos trainern som du har level för men inte kan: { spell, rank, level, source, id }
+-- Ranker/spells som du har level för men inte kan: { spell, rank, level, source, id }. Per spell den
+-- högsta ranken trainern säljer (source = nil), och dessutom en högre rank från en tome/quest om det
+-- finns en: den får inte dölja ranken du kan köpa (Healing Wave 9 hos trainern, 10 från en tome).
 function SB:TrainerMissing(level)
 	level = level or ns.get(UnitLevel, "player") or 1
 	local out = {}
 	for spell, list in pairs(rows()) do
 		local have = self:KnownRank(spell)
 		if have and have >= 0 then
-			local best
+			local best, other
 			for _, r in ipairs(list) do
 				if r.level <= level and r.rank > have and not (r.talentUpgrade and have == 0) then
-					if not best or r.rank > best.rank then best = r end
+					if r.source then
+						if not other or r.rank > other.rank then other = r end
+					elseif not best or r.rank > best.rank then
+						best = r
+					end
 				end
 			end
 			if best then table.insert(out, best) end
+			if other and (not best or other.rank > best.rank) then table.insert(out, other) end
 		end
 	end
-	table.sort(out, function(a, b) if a.level ~= b.level then return a.level < b.level end return a.spell < b.spell end)
+	table.sort(out, function(a, b)
+		if a.level ~= b.level then return a.level < b.level end
+		if a.spell ~= b.spell then return a.spell < b.spell end
+		return a.rank < b.rank
+	end)
+	return out
+end
+
+-- Bara det trainern säljer (inte tomes och totem-quests)
+function SB:FromTrainer(list)
+	local out = {}
+	for _, r in ipairs(list) do
+		if not r.source then table.insert(out, r) end
+	end
 	return out
 end
 
@@ -237,6 +257,9 @@ end
 function SB:ID(name)
 	if self:Knows(name) then return known[name] end
 end
+
+-- ID:t ur den senaste skanningen, utan att fråga klienten (billigt: för ikoner som ritas ofta)
+function SB:KnownID(name) return known[name] end
 
 function SB:Scanned() return scanned end
 

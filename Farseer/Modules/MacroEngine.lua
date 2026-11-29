@@ -7,11 +7,12 @@ ME.MAX_BODY = 255
 ME.MAX_NAME = 16
 ME.ICON = 134400 -- frågetecknet: med #showtooltip visar makrot spellens ikon
 
-local byId = {}
+local byId, byName = {}, {}
 function ME:OnLoad()
-	for _, t in ipairs(ns.MACRO_TEMPLATES) do byId[t.id] = t end
+	for _, t in ipairs(ns.MACRO_TEMPLATES) do byId[t.id] = t; byName[t.name] = t end
 end
 function ME:Template(id) return byId[id] end
+function ME:TemplateByName(name) return byName[name] end
 
 ---------------------------------------------------------------------------------------------------
 -- Rendering
@@ -110,10 +111,14 @@ end
 -- Ranker (downranking)
 ---------------------------------------------------------------------------------------------------
 -- Vald rank för en spell i downrank-makrona
+-- Alltid ett heltal 1-20: värdet kan komma från en importerad profil och hamnar i makrotexten
 function ME:DownRank(spell)
-	local r = ns.db.macros.ranks and ns.db.macros.ranks[spell]
-	return r or (ns.DOWNRANK_DEFAULT and ns.DOWNRANK_DEFAULT[spell]) or 1
+	local r = tonumber(ns.db.macros.ranks and ns.db.macros.ranks[spell])
+		or (ns.DOWNRANK_DEFAULT and ns.DOWNRANK_DEFAULT[spell]) or 1
+	if r ~= r then r = 1 end
+	return math.max(1, math.min(20, math.floor(r)))
 end
+
 
 function ME:SetDownRank(spell, rank)
 	ns.db.macros.ranks = ns.db.macros.ranks or {}
@@ -255,11 +260,44 @@ function ME:Save(name, body, perChar)
 	return true, "created"
 end
 
+---------------------------------------------------------------------------------------------------
+-- Egna ändringar: Farseer minns texten den själv skrev till varje mallmakro. Har makrot i spelet en annan
+-- text har du ändrat det (på Makron-fliken eller i spelets makrofönster), och då låter den automatiska
+-- uppdateringen det vara. "Update macros", "Create category" och mallens Create-knapp skriver över.
+---------------------------------------------------------------------------------------------------
+local function written(perChar)
+	local root = perChar and ns.char or ns.db
+	if type(root.macroWritten) ~= "table" then root.macroWritten = {} end
+	return root.macroWritten
+end
+function ME:Remember(name, body, perChar) written(perChar)[name] = body end
+function ME:EditedByUser(name, cur, perChar)
+	local w = written(perChar)[name]
+	return type(w) == "string" and type(cur) == "string" and ns.trim(cur) ~= ns.trim(w)
+end
+
+-- Finns makrot i spelet med en annan text än den Farseer skrev?
+function ME:IsEdited(name)
+	local idx = self:Exists(name)
+	if not idx then return false end
+	return self:EditedByUser(name, ns.get(GetMacroBody, name), idx > (limits()))
+end
+
+-- Makron-flikens knapp: texten i rutan (kan vara ändrad). För ett mallmakro minns vi mallens text, så att
+-- en ändrad text räknas som din.
+function ME:SaveEdited(name, body, perChar)
+	local ok, msg = self:Save(name, body, perChar)
+	local t = byName[ns.trim(name)]
+	if ok and t then self:Remember(t.name, (self:Render(t)), perChar) end
+	return ok, msg
+end
+
 function ME:CreateFromTemplate(id, quiet, noClaim)
 	local t = byId[id]
 	if not t then return false, "unknown template " .. tostring(id) end
 	local body = self:Render(t)
 	local ok, msg = self:Save(t.name, body, ns.db.macros.perCharacter)
+	if ok then self:Remember(t.name, body, ns.db.macros.perCharacter) end
 	if ok and not ns.db.macros.perCharacter and not noClaim then self:ClaimAccountMacros() end
 	if not quiet then
 		if ok then ns.print("macro |cffffd100%s|r %s.", t.name, msg)
@@ -313,24 +351,51 @@ function ME:OwnsAccountMacros()
 end
 
 -- Uppdatera alla Farseer-makron som redan finns (t.ex. efter level-up eller ändrade inställningar).
--- auto = true: automatisk uppdatering (hoppar över andras kontomakron)
+-- auto = true: automatisk uppdatering (hoppar över andras kontomakron och makron du har ändrat själv).
+-- Returnerar antal uppdaterade, antal som lämnades för att du ändrat dem.
 function ME:RefreshExisting(auto)
-	if InCombatLockdown() then return 0 end
+	if InCombatLockdown() then return 0, 0 end
 	if not auto then self:ClaimAccountMacros() end
 	local owns = self:OwnsAccountMacros()
 	local maxAcc = limits()
-	local n = 0
+	local n, kept = 0, 0
 	for _, t in ipairs(ns.MACRO_TEMPLATES) do
 		local idx = self:Exists(t.name)
 		if idx and (owns or idx > maxAcc) then
+			local perChar = idx > maxAcc
 			local body = self:Render(t)
 			local cur = ns.get(GetMacroBody, t.name)
 			if type(cur) ~= "string" or ns.trim(cur) ~= ns.trim(body) then
-				if self:Save(t.name, body) then n = n + 1 end
+				if auto and self:EditedByUser(t.name, cur, perChar) then
+					kept = kept + 1
+				elseif self:Save(t.name, body) then
+					n = n + 1
+					self:Remember(t.name, body, perChar)
+				end
+			else
+				self:Remember(t.name, body, perChar)
 			end
 		end
 	end
-	return n
+	return n, kept
+end
+
+-- Automatisk uppdatering om en stund (flera ändringar i rad blir en uppdatering), efter striden.
+-- why = slutet på meddelandet ("after new spells").
+local refreshPending = false
+function ME:RefreshSoon(delay, why)
+	if refreshPending then return end
+	refreshPending = true
+	C_Timer.After(delay or 2, function()
+		refreshPending = false
+		ns.afterCombat("macro-refresh", function()
+			local n = ME:RefreshExisting(true)
+			if n > 0 then
+				ns.print("%d macros updated %s.", n, why or "after a settings change")
+				ns.fire("MACROS_CHANGED")
+			end
+		end)
+	end)
 end
 
 -- Lägger makrot på muspekaren så att man kan släppa det på en actionbar
@@ -350,16 +415,5 @@ end
 
 function ME:OnShamanLogin()
 	-- Nya spells (level-up/talanger) -> uppdatera befintliga Farseer-makron efter en stund
-	local pending = false
-	ns.listen("SPELLS_CHANGED", function()
-		if pending then return end
-		pending = true
-		C_Timer.After(2, function()
-			pending = false
-			ns.afterCombat("macro-refresh", function()
-				local n = ME:RefreshExisting(true)
-				if n > 0 then ns.print("%d macros updated after new spells.", n) end
-			end)
-		end)
-	end)
+	ns.listen("SPELLS_CHANGED", function() ME:RefreshSoon(2, "after new spells") end)
 end

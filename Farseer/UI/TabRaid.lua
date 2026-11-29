@@ -50,9 +50,10 @@ end
 local function build(p)
 	local h = UI.Header(p, "Totem assignments")
 	h:SetPoint("TOPLEFT", 4, -4)
-	local d = UI.Label(p, "Totems only reach your own group. The suggestion gives each shaman a set based on the group's "
-		.. "makeup (melee: Strength of Earth + Windfury, casters: Mana Spring + Stoneskin); several shamans in the same "
-		.. "group get different sets. Addons can't message each other in instances, so the suggestion is sent as "
+	local d = UI.Label(p, "Most totems only reach your own group; Windfury, Strength of Earth, Grace of Air and the "
+		.. "resistance totems reach the whole raid, so they are handed out once. Each shaman gets a set based on the "
+		.. "group's makeup (melee: Strength of Earth + Windfury, casters: Mana Spring + Stoneskin); several shamans in the "
+		.. "same group get different sets. Addons can't message each other in instances, so the suggestion is sent as "
 		.. "regular chat when you click.", "GameFontHighlightSmall")
 	d:SetPoint("TOPLEFT", h, "BOTTOMLEFT", 0, -6)
 	d:SetWidth(860)

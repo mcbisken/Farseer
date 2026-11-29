@@ -339,6 +339,14 @@ function BA:ApplySituations()
 		local b = sitButtons[i]
 		local s = list[i]
 		b:SetSize(size, size)
+		-- Elementprickarna, namnet och (klassiskt utseende) ramen följer knappstorleken
+		for d, dot in ipairs(b.dots) do
+			dot:SetSize(size / 4 - 1, 3)
+			dot:ClearAllPoints()
+			dot:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", (d - 1) * size / 4, 1)
+		end
+		b.label:SetWidth(size + 14)
+		if b.border and b.border.SetSize then b.border:SetSize(size * 1.65, size * 1.65) end
 		if s and not s.hidden then
 			shown = shown + 1
 			local col, row = (shown - 1) % perRow, math.floor((shown - 1) / perRow)
@@ -705,18 +713,34 @@ end
 ---------------------------------------------------------------------------------------------------
 -- Läge (PvE/PvP)
 ---------------------------------------------------------------------------------------------------
+local pendingMode   -- läget som väntar på att striden ska ta slut
+
+-- Läget du har valt: det köade om ett byte väntar, annars det som gäller nu (för knappar som växlar)
+function BA:WantedMode() return pendingMode or self:Mode() end
+
 function BA:SetMode(mode, quiet)
 	mode = mode == "PVP" and "PVP" or "PVE"
 	local changed = ns.char.mode ~= mode
 	-- I strid går knapparna inte att ändra: hela bytet väntar, så knappar, markeringar och
 	-- castsequence-läget följer samma lista
-	if changed and InCombatLockdown() then
-		ns.afterCombat("set-mode", function() BA:SetMode(mode, quiet) end)
-		if not quiet then
-			ns.print("mode: %s (switches after combat)", mode == "PVP" and "|cffff6060PvP|r" or "|cff60ff60PvE|r")
+	if InCombatLockdown() then
+		if changed then
+			pendingMode = mode
+			ns.afterCombat("set-mode", function() BA:SetMode(mode, quiet) end)
+			if not quiet then
+				ns.print("mode: %s (switches after combat)", mode == "PVP" and "|cffff6060PvP|r" or "|cff60ff60PvE|r")
+			end
+		elseif pendingMode then
+			-- Tillbaka till läget som redan gäller: det köade bytet ångras
+			pendingMode = nil
+			ns.afterCombat("set-mode", function() end)
+			if not quiet then
+				ns.print("mode: %s (stays)", mode == "PVP" and "|cffff6060PvP|r" or "|cff60ff60PvE|r")
+			end
 		end
 		return
 	end
+	pendingMode = nil
 	ns.char.mode = mode
 	self:ApplySituations()
 	if changed and not quiet then
@@ -732,6 +756,8 @@ local function autoMode()
 	if kind == "pvp" or kind == "arena" then BA:SetMode("PVP")
 	elseif kind == "party" or kind == "raid" then BA:SetMode("PVE") end
 end
+-- Kryssrutan "Auto mode" slås på: byt direkt om du redan står i en instans/BG
+function BA:AutoMode() autoMode() end
 
 function BA:Refresh()
 	self:ApplySituations()

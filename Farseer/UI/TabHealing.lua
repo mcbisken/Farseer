@@ -80,6 +80,7 @@ local function build(p)
 		local st = UI.Stepper(p, spell, 1, max, 1, function() return ns.MacroEngine:DownRank(spell) end, function(v)
 			ns.MacroEngine:SetDownRank(spell, v)
 			rankRows[spell].info:SetText(rankLine(spell))
+			ns.MacroEngine:RefreshSoon(1.5)   -- FS HW/LHW/CH Low som redan finns får den nya ranken
 		end)
 		st:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, -12)
 		local info = UI.Label(p, "", "GameFontHighlightSmall")

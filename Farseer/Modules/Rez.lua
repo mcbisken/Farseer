@@ -137,6 +137,19 @@ function RZ:OnShamanLogin()
 	end
 	ns.listen("SPELLS_CHANGED", function() RZ:Queue() end)
 	ns.listen("COMBAT_END", function() RZ:Queue() end)
+	-- Striden börjar: knappen kan inte ändras under striden, så den pekar annars på samma raidN hela
+	-- tiden (som kan bli en annan spelare) och lyser fast ingen går att återuppliva. PLAYER_REGEN_DISABLED
+	-- kommer innan låsningen, så den går att gömma här; annars släcks bara glöden.
+	ns.listen("COMBAT_START", function()
+		if not button then return end
+		button.glow:Off()
+		if not InCombatLockdown() then
+			button:SetAttribute("unit", nil)
+			button:SetAttribute("type", nil)
+			button:Hide()
+			current, currentName = nil, nil
+		end
+	end)
 	ns.listen("BARS_LAYOUT", function()
 		ns.afterCombat("rez-layout", function()
 			ns.placeFrame(frame, cfg())

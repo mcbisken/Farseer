@@ -53,6 +53,21 @@ function KM:FullKey(key)
 	return mods .. key
 end
 
+-- Tar bort en tangent från en Farseer-knapp. Det som låg på tangenten innan Farseer kommer tillbaka
+-- (annars blir tangenten död fast backupen vet vad den gjorde); då behövs den inte i backupen längre.
+local function release(prev, cmd)
+	local backup = ns.char.bindBackup
+	local old = backup[prev]
+	if old == nil then
+		backup[prev] = cmd   -- bunden utanför Farseer: Restore lägger tillbaka den på knappen
+	elseif old ~= cmd and not old:find("^CLICK Farseer") then
+		local ok, res
+		if old == "" then ok, res = pcall(SetBinding, prev) else ok, res = pcall(SetBinding, prev, old) end
+		if ok and res ~= false then backup[prev] = nil return end
+	end
+	pcall(SetBinding, prev)
+end
+
 -- Bind tangenten till knappen. Knappens gamla tangent tas bort; det som låg på tangenten sparas.
 function KM:Bind(b, key, mouse)
 	if InCombatLockdown() or not (b and key) then return false end
@@ -65,10 +80,7 @@ function KM:Bind(b, key, mouse)
 	local okKeys, k1, k2, k3, k4 = ns.getAll(GetBindingKey, cmd)
 	if okKeys then
 		for _, prev in ipairs({ k1, k2, k3, k4 }) do
-			if type(prev) == "string" and prev ~= key then
-				if backup[prev] == nil then backup[prev] = cmd end
-				pcall(SetBinding, prev)
-			end
+			if type(prev) == "string" and prev ~= key then release(prev, cmd) end
 		end
 	end
 	local ok, res = pcall(SetBindingClick, key, b:GetName(), mouse or mouseFor(b))
@@ -84,17 +96,13 @@ end
 
 function KM:Clear(b)
 	if InCombatLockdown() or not b then return false end
-	local backup = ns.char.bindBackup
 	-- Båda musknapparna (mallarna binder också högerklick, t.ex. hela setet via Call)
 	for _, mouse in ipairs({ "LeftButton", "RightButton" }) do
 		local cmd = commandFor(b, mouse)
 		local okKeys, k1, k2, k3, k4 = ns.getAll(GetBindingKey, cmd)
 		if okKeys then
 			for _, prev in ipairs({ k1, k2, k3, k4 }) do
-				if type(prev) == "string" then
-					if backup[prev] == nil then backup[prev] = cmd end
-					pcall(SetBinding, prev)
-				end
+				if type(prev) == "string" then release(prev, cmd) end
 			end
 		end
 	end
@@ -200,6 +208,8 @@ function KM:Toggle()
 	if active then self:Stop() else self:Start() end
 end
 
-function KM:OnShamanLogin()
+-- OnLogin (inte bara shamans): /farseer kb går att starta på vilken klass som helst, och panelen tar
+-- alla tangenttryckningar tills den stängs
+function KM:OnLogin()
 	ns.listen("COMBAT_START", function() if active then KM:Stop() end end)
 end

@@ -1,7 +1,7 @@
 -- Makromallar. Varje mall har antingen `body` (text med {tokens}) eller `build(ctx)`.
 -- Tokens (styrs av inställningarna på Makron-fliken):
 --   {harm}      [@mouseover,harm,nodead][]                         (skada på mouseover, annars target)
---   {fharm}     [@focus,harm,nodead][@mouseover,harm,nodead][]     (focus först: interrupt/purge)
+--   {fharm}     [@focus,harm,nodead][@mouseover,harm,nodead][]     (focus först: bara FS FrostFocus)
 --   {help}      [@mouseover,help,nodead][help,nodead][@player]     (heal på mouseover > target > dig)
 --   {kick}      Earth Shock eller Earth Shock(Rank 1)
 --   {racial}    "/cast Blood Fury\n" eller "/cast Berserking\n" om du har den
@@ -155,8 +155,19 @@ add({ id = "tot_air", cat = "Totems", name = "FS Air",
 			{ nil, ctx.pick("Windfury Totem", "Grace of Air Totem", "Windwall Totem") } })
 	end })
 add({ id = "tot_drop", cat = "Totems", name = "FS DropAll",
-	desc = "Classic castsequence: press 4 times for Strength of Earth, Searing, Mana Spring, Windfury.",
-	body = "#showtooltip\n/castsequence reset=combat/15 Strength of Earth Totem, Searing Totem, Mana Spring Totem, Windfury Totem" })
+	desc = "Classic castsequence: press 4 times for Strength of Earth, Searing, Mana Spring, Windfury. "
+		.. "Totems you haven't learned yet are replaced (Stoneskin, Healing Stream, Grace of Air) or left out.",
+	build = function(ctx)
+		-- /castsequence stannar på ett steg som inte går att casta: bara totems du kan, ett per element
+		local list = {}
+		for _, options in ipairs({ { "Strength of Earth Totem", "Stoneskin Totem" }, { "Searing Totem" },
+			{ "Mana Spring Totem", "Healing Stream Totem" }, { "Windfury Totem", "Grace of Air Totem" } }) do
+			for _, totem in ipairs(options) do
+				if ctx.known(totem) then table.insert(list, totem) break end
+			end
+		end
+		return "#showtooltip\n/castsequence reset=combat/15 " .. table.concat(list, ", ")
+	end })
 add({ id = "tot_tcall", cat = "Totems", name = "FS TotemCall",
 	desc = "Totemic Call: moves your active totems to you (30 s cd). Shift: Totemic Recall.",
 	build = function(ctx)

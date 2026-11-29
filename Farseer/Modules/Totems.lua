@@ -121,6 +121,16 @@ function TO:Count()
 	return n
 end
 
+-- Står något totem? Även ett vars namn inte går att läsa (t.ex. lagt med Call i strid): duration-objektet
+-- säger att slotten är upptagen.
+function TO:AnyStanding()
+	if self:Count() > 0 then return true end
+	for slot = 1, 4 do
+		if occupied(slot) == true then return true end
+	end
+	return false
+end
+
 -- Sekunder till Tremor Totems nästa puls (pulsar direkt när den sätts, sedan var 4:e sekund)
 function TO:TremorPulse(now)
 	local slot = self:Active("Tremor Totem")
@@ -461,18 +471,24 @@ local function onCast(spellID)
 	local name = baseName(ns.get(C_Spell.GetSpellName, spellID))
 	if not name then return end
 	local now = GetTime()
+	-- changed = casten rör totems. Alla andra casts (Lightning Bolt, heals ...) ritar inte om baren och
+	-- skickar inget TOTEMS_CHANGED: lyssnarna läser då gruppens buffar och tömmer cachar i onödan.
+	local changed = false
 	if name == ns.RECALL then
 		wipe(state)
 		lastRecall = now
+		changed = true
 	elseif name == ns.TOTEMIC_CALL then
 		-- Totemen flyttas till dig: räckvidden börjar om (buffen kommer vid nästa puls)
 		lastTotemicCall = now
 		for _, r in pairs(range) do r.out, r.miss, r.warned = false, 0, false end
+		changed = true
 	elseif ns.Spellbook:IsTotem(name) then
 		local el = ns.Spellbook:TotemElement(name)
 		if el then
 			setSlot(ns.SLOT[el], name)
 			lastCast[ns.SLOT[el]] = now
+			changed = true
 		end
 	else
 		for set, call in ipairs(ns.CALLS) do
@@ -480,10 +496,12 @@ local function onCast(spellID)
 				-- Call ersätter totems i alla slottar: inga "DIED!" för dem, även om setet inte gick att läsa
 				for slot = 1, 4 do lastCast[slot] = now end
 				for slot, totem in pairs(TO:CallSetContents(set)) do setSlot(slot, totem) end
+				changed = true
 			end
 		end
 	end
 	ns.fire("PLAYER_CAST", name, spellID)
+	if not changed then return end
 	TO:UpdateBar()
 	ns.fire("TOTEMS_CHANGED")
 end

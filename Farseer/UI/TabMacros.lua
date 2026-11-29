@@ -113,6 +113,7 @@ function refreshList()
 			local r = rows[i] or makeRow(i)
 			r.title, r.body = c.name, c.body
 			r.icon:SetTexture(ns.spellIcon(ME:SpellsIn(c.body or "")[1]))
+			r.icon:SetDesaturated(false)   -- raderna återanvänds: en mall utan sina spells kan ha gjort den grå
 			r.name:SetText(c.name)
 			r.desc:SetText(((c.body or ""):gsub("\n", "  ")))
 			local exists = ME:Exists(c.name)
@@ -131,6 +132,7 @@ function refreshList()
 		local r = rows[i] or makeRow(i)
 		r.title, r.body = nil, nil
 		r.icon:SetTexture("Interface\\PaperDollInfoFrame\\Character-Plus")
+		r.icon:SetDesaturated(false)
 		r.name:SetText("+ New macro")
 		r.desc:SetText("Write a custom macro in the box on the right.")
 		r.status:SetText("")
@@ -152,6 +154,8 @@ function refreshList()
 			r.desc:SetText(t.desc or "")
 			local exists = ME:Exists(t.name)
 			local st = exists and "|cff40ff40in game|r" or "|cff888888not created|r"
+			-- Ändrat av dig: den automatiska uppdateringen rör det inte (Update skriver över med mallen)
+			if exists and ME:IsEdited(t.name) then st = st .. "  |cffffd100edited|r" end
 			if #missing > 0 then st = st .. "  |cffff6060missing " .. #missing .. "|r" end
 			r.status:SetText(st)
 			r.make:SetText(exists and "Update" or "Create")
@@ -198,8 +202,13 @@ local function build(panel)
 	end
 	local all = UI.Button(p, "Create category", 140, 24, function()
 		if state.cat == CUSTOM then
-			for _, c in ipairs(ns.db.custom) do ME:Save(c.name, c.body, c.perChar) end
-			ns.print("custom macros saved in game.")
+			local made, failed = 0, {}
+			for _, c in ipairs(ns.db.custom) do
+				local ok, msg = ME:Save(c.name, c.body, c.perChar)
+				if ok then made = made + 1 else table.insert(failed, tostring(c.name) .. " (" .. tostring(msg) .. ")") end
+			end
+			ns.print("%d custom macros saved in game.%s", made,
+				#failed > 0 and (" |cffff4040Failed:|r " .. table.concat(failed, ", ")) or "")
 		else
 			ME:CreateCategory(state.cat)
 		end
@@ -218,7 +227,7 @@ local function build(panel)
 	local mo = ns.db.macros
 	local opts = {
 		{ "mouseover", "Mouseover", "Damage/heals go to your mouseover first ([@mouseover])." },
-		{ "focus", "Focus", "Interrupt and Purge go to focus first." },
+		{ "focus", "Focus", "FS FrostFocus goes to your focus first. For interrupts on your focus use FS FocusKick." },
 		{ "selfcast", "Self-cast heals", "Heal macros cast on you if you have no friendly target." },
 		{ "downrankKick", "Earth Shock rank 1", "Interrupt with rank 1 (cheaper). Experimental: requires the client to support rank syntax." },
 		{ "perCharacter", "Character macros", "New macros are created as character macros instead of account macros." },
@@ -229,6 +238,8 @@ local function build(panel)
 			mo[o[1]] = v
 			refreshList()
 			if state.sel then selectTemplate(state.sel) end
+			-- Makron som redan finns i spelet får den nya inställningen (inte dem du har ändrat själv)
+			if o[1] ~= "perCharacter" then ME:RefreshSoon(1.5) end
 		end, o[3])
 		cb:SetPoint("TOPLEFT", prevC, "BOTTOMLEFT", prevC == oh and 0 or 0, -4)
 		prevC = cb
@@ -266,10 +277,11 @@ local function build(panel)
 	createBtn = UI.Button(p, "Create in game", 126, 24, function()
 		local name, body = ns.trim(nameBox:GetText()), previewEdit:GetText()
 		local perChar = perCharCheck:GetChecked() and true or false
-		local ok, msg = ME:Save(name, body, perChar)
+		local ok, msg = ME:SaveEdited(name, body, perChar)
 		ns.print("%s: %s", name, ok and msg or ("|cffff4040" .. tostring(msg) .. "|r"))
 		refreshList()
-	end, "Creates or updates the macro in game with the text in the box (including your edits).")
+	end, "Creates or updates the macro in game with the text in the box (including your edits). "
+		.. "A template you have edited is marked \"edited\" and is left alone by automatic updates.")
 	createBtn:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", px, 60)
 	pickBtn = UI.Button(p, "Pick up", 126, 24, function()
 		local name = ns.trim(nameBox:GetText())
@@ -294,11 +306,15 @@ local function build(panel)
 	deleteBtn = UI.Button(p, "Delete", 126, 24, function()
 		local name = ns.trim(nameBox:GetText())
 		if InCombatLockdown() then ns.print("macros can't be deleted in combat.") return end
-		UI.Confirm("Delete the macro \"" .. name .. "\"" .. (state.customIndex and " (also from Farseer's custom macros)" or "") .. "?", function()
+		-- Det makro frågan gällde (du kan ha valt ett annat medan rutan var uppe)
+		local entry = state.customIndex and ns.db.custom[state.customIndex]
+		UI.Confirm("Delete the macro \"" .. name .. "\"" .. (entry and " (also from Farseer's custom macros)" or "") .. "?", function()
 			if InCombatLockdown() then ns.print("macros can't be deleted in combat.") return end
 			ME:Delete(name)
-			if state.customIndex then
-				table.remove(ns.db.custom, state.customIndex)
+			if entry then
+				for k, c in ipairs(ns.db.custom) do
+					if c == entry then table.remove(ns.db.custom, k) break end
+				end
 				state.customIndex = nil
 				selectCustom(ns.db.custom[1] and 1 or nil)
 			else
