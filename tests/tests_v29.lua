@@ -134,7 +134,7 @@ test("v29: gift och sjukdom i strid", function()
 	local d = ns.DEFAULTS.char.charAlerts
 	check(d.poison == true and d.disease == true and d.frost == true and d.riptide == true, "standardvärden finns")
 	local saved = ns.copy(c)
-	for _, k in ipairs({ "flame", "frost", "stormstrike", "shield", "clearcast", "riptide", "received" }) do c[k] = false end
+	for _, k in ipairs({ "flame", "frost", "stormstrike", "firenova", "shield", "clearcast", "riptide", "received" }) do c[k] = false end
 	c.poison, c.disease, c.size, c.dist, c.y = true, true, 40, 220, 0
 	MOCK.combat, MOCK.auraLock = false, false
 	CA:Reset()
@@ -208,7 +208,7 @@ test("v29: Riptide på focus och Frost Shock mot spelare", function()
 	local forget = learn({ "Flame Shock", "Frost Shock", "Riptide" })
 	local c = ns.char.charAlerts
 	local saved = ns.copy(c)
-	for _, k in ipairs({ "stormstrike", "shield", "clearcast", "poison", "disease", "received" }) do c[k] = false end
+	for _, k in ipairs({ "stormstrike", "firenova", "shield", "clearcast", "poison", "disease", "received" }) do c[k] = false end
 	c.flame, c.frost, c.riptide, c.size, c.dist, c.y = true, true, true, 40, 220, 0
 	local oldTarget, oldFocus = MOCK.units.target, MOCK.units.focus
 	MOCK.units.target, MOCK.units.focus = nil, nil

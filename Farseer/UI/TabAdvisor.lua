@@ -18,6 +18,7 @@ local RULES = {
 	{ "dispel", "Poison/disease on group -> Cleansing", "Reads auras on you and your party. In combat the game locks them: then the POISON / DISEASE alerts next to your character take over (tab Around you)." },
 	{ "boss", "Boss/zone -> resist totem", "Onyxia/Molten Core -> Fire Resistance, Sapphiron -> Frost Resistance, etc. + custom rules." },
 	{ "noTotems", "Remind in combat without totems", "After 8 s in combat without a single totem." },
+	{ "aoe", "Several enemies close -> Magma Totem and the AoE set", "In combat, with at least as many enemies within 10 yd as set on the Around you tab (3 by default): Magma Totem's button glows and, in PvE mode, the AoE set is marked green. Counted from enemy nameplates, which must be on. No alert box." },
 	{ "callMissing", "Suggest Call when 2+ totems are down", "In combat, when two or more totems of the set loaded in Call of the Elements are gone: one right-click drops the set again. A different totem in the same element doesn't count as gone." },
 	{ "groupComp", "Recommend situation from group (PvE)", "Green glow on Melee or Caster depending on the group's classes." },
 	{ "sound", "Sound on new warning", "Raid warning sound, at most every 8 seconds per warning. Applies to all Farseer alerts." },

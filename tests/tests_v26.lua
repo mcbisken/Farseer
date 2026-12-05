@@ -493,6 +493,7 @@ test("v26: varningar bredvid karaktären", function()
 	local oldSeen = ns.char.procSeen
 	c.flame, c.stormstrike, c.shield, c.clearcast, c.size, c.dist, c.y, c.shieldSeen = true, true, true, true, 40, 220, 0, nil
 	c.frost, c.riptide, c.poison, c.disease = false, false, false, false   -- v2.10: de nya varningarna testas i tests_v29
+	c.firenova = false   -- v2.11: testas i tests_v30
 	ns.char.procSeen = { clearcast = true }
 	MOCK.combat, MOCK.auraLock = false, false
 	MOCK.auras.player = {}

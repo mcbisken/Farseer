@@ -509,6 +509,8 @@ ns.DEFAULTS = {
 			boss = true,          -- boss/zon -> resist-totem
 			noTotems = true,      -- i strid utan totems
 			callMissing = true,   -- föreslå Call när två eller fler av setets totems är nere
+			aoe = true,           -- flera fiender nära: Magma Totem glöder och AoE-setet markeras
+			aoeMin = 3,           -- ...från så här många fiender inom 10 yd
 			groupComp = true,     -- rekommendera situation efter gruppens sammansättning
 			sound = true,
 			showText = true,
@@ -609,7 +611,7 @@ ns.DEFAULTS = {
 		-- shieldSeen sätts när sköldens buff har lästs med ett känt ID.
 		-- received = buffar från andra (rad ovanför karaktären, mitt i rx/ry), receivedSound = ljud när en kommer.
 		-- keys = tangenten som castar spellen står på varningen.
-		charAlerts = { flame = true, frost = true, stormstrike = true, shield = true, clearcast = true, riptide = true,
+		charAlerts = { flame = true, frost = true, stormstrike = true, firenova = true, shield = true, clearcast = true, riptide = true,
 			poison = true, disease = true, size = 40, dist = 220, y = 0,
 			received = true, receivedSound = true, rx = 0, ry = 260, keys = true },
 		-- Förråd: on = varna, noInstances = inte i instanser. Per förråd: [key] = på/av och [key .. "Min"] = gräns

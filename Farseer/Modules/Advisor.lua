@@ -195,6 +195,19 @@ function AD:CallDown()
 	return { call = call, sit = sit, down = down }
 end
 local callDownSince      -- när luckorna först sågs (en kort väntan: du kanske håller på att lägga dem)
+
+-- Flera fiender nära dig (som ShamanAlerts villkor på antal fiender): i strid, minst aoeMin stycken inom
+-- 10 yd enligt namnskyltarna. Ger antalet, eller nil (för få, inte i strid, avstängt eller går inte att räkna).
+function AD:AoeCount()
+	local cfg = ns.char.advisor
+	if cfg.aoe == false or not InCombatLockdown() or not ns.Enemies then return nil end
+	local n = ns.Enemies:Near(10)
+	local min = tonumber(cfg.aoeMin) or 3
+	if n and n >= min then return n end
+	return nil
+end
+local aoeMarked = false                 -- AoE-setet är grönmarkerat av oss
+local groupRec = { idx = nil, why = nil }   -- gruppens rekommenderade set (att gå tillbaka till)
 local CALL_DOWN_WAIT = 2
 
 function AD:Evaluate()
@@ -295,6 +308,13 @@ function AD:Evaluate()
 		end
 	end
 
+	-- 4b. AoE: flera fiender nära dig i strid -> Magma Totem glöder (ingen ruta: det händer i varje pack).
+	-- Lägst prio: ett eld-totem som behövs av ett annat skäl (Fire Resistance mot en boss) går före.
+	local aoeCount = self:AoeCount()
+	if aoeCount then
+		add("Magma Totem", 1, aoeCount .. " enemies close — Magma Totem, then Fire Nova", nil, "quiet")
+	end
+
 	-- Ett förslag vars element redan hålls av ett minst lika viktigt förslag som står: inget att göra
 	for totem, r in pairs(recs) do
 		local el = ns.Spellbook:TotemElement(totem)
@@ -352,6 +372,22 @@ function AD:Evaluate()
 	end
 	lastTop = top and top.totem
 
+	-- 7. Flera fiender nära dig i strid (PvE): AoE-setet markeras grönt. Efter striden tar gruppens
+	-- sammansättning över igen (nedan).
+	local aoeIdx, aoeWhy
+	if aoeCount and InCombatLockdown() and ns.Bars:Mode() == "PVE" then
+		aoeIdx = ns.Bars:FindByName("AoE")
+		aoeWhy = aoeCount .. " enemies close"
+	end
+	if aoeIdx then
+		ns.Bars:Recommend(aoeIdx, aoeWhy)
+		aoeMarked = true
+	elseif aoeMarked then
+		-- Packet är nere: tillbaka till det som gällde före (gruppens set, satt utanför strid)
+		aoeMarked = false
+		ns.Bars:Recommend(groupRec.idx, groupRec.why)
+	end
+
 	-- 6. Gruppsammansättning (grön markering, bara PvE och utanför strid)
 	if cfg.groupComp and not InCombatLockdown() then
 		local idx, why
@@ -367,9 +403,11 @@ function AD:Evaluate()
 				end
 			end
 		end
+		groupRec.idx, groupRec.why = idx, why
 		ns.Bars:Recommend(idx, why)
 	elseif not cfg.groupComp then
-		ns.Bars:Recommend(nil)
+		groupRec.idx, groupRec.why = nil, nil
+		if not aoeIdx then ns.Bars:Recommend(nil) end
 	end
 	return recs
 end

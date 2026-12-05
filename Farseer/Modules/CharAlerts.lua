@@ -71,6 +71,22 @@ local function friendlyFocus()
 end
 local frostActive   -- sätts nedan: är Frost Shock-varningen med?
 
+-- Fire Novas cooldown: egen klocka från din cast (cooldownen går inte att läsa i strid). Längden är
+-- spellens grundcooldown om klienten ger den, annars 10 s.
+local fireNovaAt
+local function fireNovaReady(now)
+	if not fireNovaAt then return true end
+	local cd = 10
+	local id = ns.Spellbook:ID("Fire Nova")
+	local ms = id and GetSpellBaseCooldown and ns.get(GetSpellBaseCooldown, id)
+	if type(ms) == "number" and ms > 0 then cd = ms / 1000 end
+	if (now or GetTime()) - fireNovaAt >= cd then
+		fireNovaAt = nil
+		return true
+	end
+	return false
+end
+
 -- side: -1 = vänster om karaktären, 1 = höger, ±2 = kolumnen utanför. gate = spelet avgör (auran saknas/finns).
 -- usable() = hör varningen till den här karaktären, when() = är den aktuell just nu (det addonet vet).
 local ALERTS = {
@@ -97,6 +113,15 @@ local ALERTS = {
 		usable = function() return ns.Spellbook:Knows("Stormstrike") end,
 		when = function(now)
 			return InCombatLockdown() and hostileTarget() and ns.HUD ~= nil and ns.HUD:Ready("Stormstrike", now) == true
+		end },
+	-- Fire Nova redo med flera fiender nära (den exploderar vid ditt eld-totem, så ett måste stå)
+	{ key = "firenova", side = -1, caption = "FIRE NOVA", color = { 1, 0.6, 0.15 },
+		icon = function() return ns.spellIcon("Fire Nova") end,
+		spell = function() return "Fire Nova" end,
+		usable = function() return ns.Spellbook:Knows("Fire Nova") end,
+		when = function(now)
+			return ns.Advisor ~= nil and ns.Advisor:AoeCount() ~= nil and fireNovaReady(now)
+				and ns.Totems:SlotStanding(ns.SLOT.FIRE) == true
 		end },
 	{ key = "shield", side = 1, caption = "NO SHIELD", color = { 0.35, 0.6, 1 },
 		icon = function() return ns.spellIcon(knownShield() or "Lightning Shield") end,
@@ -653,4 +678,5 @@ function CA:OnShamanLogin()
 	ns.listen("PROCS_CHANGED", function() CA:Place() end)
 	ns.listen("COMBAT_END", function() CA:Update() end)
 	ns.listen("SPELL_KEYS_CHANGED", function() keysDirty = true end)
+	ns.listen("PLAYER_CAST", function(name) if name == "Fire Nova" then fireNovaAt = GetTime() end end)
 end

@@ -36,6 +36,8 @@ ns.TEST_PLAN = {
 		how = "In combat, get poisoned or diseased (or a party member does): POISON or DISEASE shows to the far right of your character and goes away when it is cured." },
 	{ id = "flamereal", title = "Flame Shock bar shows the real time",
 		how = "Cast Flame Shock in combat: the HUD bar counts down the debuff's real time. /farseer debug says \"flame shock timer: active\". A resisted shock leaves only a faint bar." },
+	{ id = "aoe", title = "AoE hint with several enemies close",
+		how = "Pull three or more mobs into melee with enemy nameplates on: Magma Totem's button glows, the AoE set is marked green and FIRE NOVA shows left of you once a fire totem is down. /farseer debug shows \"enemies near you\"." },
 	{ id = "shield", title = "Shield charges flash red",
 		how = "Cast your shield, let it get hit down to 1 charge (also in combat): the icon flashes red." },
 	{ id = "combatcall", title = "Call of the Elements with any set in combat",

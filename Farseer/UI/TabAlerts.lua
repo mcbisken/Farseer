@@ -166,6 +166,12 @@ tab("character", "Around you", function(p, track)
 			"PvP: when your target is an enemy player, the same spot shows Frost Shock missing instead of Flame Shock."),
 		alert("stormstrike", "Stormstrike ready",
 			"Left of your character, in combat with an enemy targeted, while Stormstrike is off cooldown."),
+		alert("firenova", "Fire Nova ready with enemies close",
+			"Left of your character, in combat, while Fire Nova is off cooldown, a fire totem is down and enough enemies stand within 10 yd."),
+		{ "Enemies close for AoE", stepper = true, min = 2, max = 8, step = 1,
+			function() return ns.char.advisor.aoeMin or 3 end, function(v) ns.char.advisor.aoeMin = v end,
+			"How many enemies within 10 yd count as a pack. Also used by the Magma Totem / AoE set hint on the Warnings tab. "
+				.. "Counted from enemy nameplates, which must be on." },
 		alert("shield", "Shield missing",
 			"Right of your character, in combat, while neither Lightning Shield nor Water Shield is on you. Starts once Farseer has seen your shield out of combat."),
 		alert("clearcast", "Clearcasting", "Right of your character while Clearcasting (Elemental Focus) is up."),
