@@ -36,6 +36,11 @@ function RP:Lines()
 	local PC = ns.Procs
 	add("Aura container (Maelstrom): %s", PC and PC:MaelstromBoxState() or "?")
 	add("Aura container (Maelstrom around character): %s", PC and PC.MaelstromOverlayState and PC:MaelstromOverlayState() or "?")
+	add("Maelstrom count from Lightning Bolt's cost: %s", PC and PC.MaelstromCostState and PC:MaelstromCostState() or "?")
+	add("Low mana: %s", PC and PC.LowManaState and PC:LowManaState() or "?")
+	add("Aura container (purge): %s", PC and PC.PurgeBoxState and PC:PurgeBoxState() or "?")
+	add("Totem range in combat: %s", ns.Totems and ns.Totems.RangeGateState and ns.Totems:RangeGateState() or "?")
+	add("Alerts next to character: %s", ns.CharAlerts and ns.CharAlerts.State and ns.CharAlerts:State() or "?")
 	add("Aura container (shield): %s", PC and PC.ShieldBoxState and PC:ShieldBoxState() or "?")
 	add("Aura container (Clearcasting / Flurry): %s / %s", PC and PC.ProcBoxState and PC:ProcBoxState("clearcast") or "?",
 		PC and PC.ProcBoxState and PC:ProcBoxState("flurry") or "?")

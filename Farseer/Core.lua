@@ -600,6 +600,11 @@ ns.DEFAULTS = {
 		learnedDur = {},          -- totemtider inlärda utanför strid
 		bindLayer = { mod = "", keep = false },  -- keybind-mallar: lägg på Shift/Ctrl/Alt, behåll egna bindningar
 		macroWritten = {},        -- som kontots macroWritten, för karaktärsmakron
+		-- Varningar bredvid karaktären: vilka som är på, ikonstorlek, avstånd från mitten, höjdled.
+		-- shieldSeen sätts när sköldens buff har lästs med ett känt ID.
+		charAlerts = { flame = true, stormstrike = true, shield = true, clearcast = true, size = 40, dist = 220, y = 0 },
+		mwCost = {},              -- Lightning Bolts kostnad utan Maelstrom (id, zero) och om regeln 20 %/stack är bekräftad (ok)
+		totemBuffSeen = {},       -- [totemnamn] = { [buffens spell-ID] = true }: buffar som setts på dig (räckvidd i strid)
 	},
 }
 

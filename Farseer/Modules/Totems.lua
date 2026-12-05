@@ -195,7 +195,8 @@ local function aurasReadable()
 	return not (C_Secrets and C_Secrets.ShouldAurasBeSecret and ns.get(C_Secrets.ShouldAurasBeSecret) ~= false)
 end
 
--- true = buffen är på enheten (standard: dig), false = inte, nil = går inte att läsa
+-- true = buffen är på enheten (standard: dig), false = inte, nil = går inte att läsa.
+-- Med true följer buffens spell-ID (om det går att läsa).
 function TO:BuffState(name, unit)
 	unit = unit or "player"
 	local b = ns.TOTEM_BUFFS[name]
@@ -211,7 +212,7 @@ function TO:BuffState(name, unit)
 			if unit == "player" then ok, a = pcall(byID, id) else ok, a = pcall(byID, unit, id) end
 			if not ok or ns.isSecret(a) then return nil end
 			checked = true
-			if a ~= nil then return true end
+			if a ~= nil then return true, id end
 		end
 	end
 	if U.GetAuraDataBySpellName then
@@ -221,7 +222,7 @@ function TO:BuffState(name, unit)
 			local ok, a = pcall(U.GetAuraDataBySpellName, unit, n, "HELPFUL")
 			if not ok or ns.isSecret(a) then return nil end
 			checked = true
-			if a ~= nil then return true end
+			if a ~= nil then return true, ns.field(a, "spellId") end
 		end
 	end
 	-- Ingen uppslagning gick att göra: okänt, inte "saknas"
@@ -234,6 +235,139 @@ function TO:OutOfRange(slot) return range[slot] and range[slot].out or false end
 function TO:AnyOutOfRange()
 	for slot in pairs(range) do if range[slot].out then return true end end
 	return false
+end
+
+---------------------------------------------------------------------------------------------------
+-- Utom räckhåll i strid: där går buffarna inte att läsa, så spelet avgör själv (ns.AuraGate). Varje
+-- bufftotem du kan får en grind på sin knapp i totembaren: ett rött "OOR" som bara syns medan buffen
+-- saknas på dig. Addonet visar grinden för det totem som står i slotten; resten sköter spelet.
+-- Bara totems vars buff har setts på dig förut (med det ID:t) får en grind, så ett okänt buff-ID ger
+-- inga falsklarm. Grindarna byggs utanför strid.
+---------------------------------------------------------------------------------------------------
+local rangeGates = {}      -- [totemnamn] = { gate, sig, slot }
+local rangeDirty = true    -- bygg (om) vid nästa tillfälle utanför strid
+local rangeGateError       -- klienten kan inte: försök inte igen
+
+local function rememberBuff(name, id)
+	if type(id) ~= "number" then return end
+	local seen = ns.char.totemBuffSeen
+	if type(seen) ~= "table" then seen = {}; ns.char.totemBuffSeen = seen end
+	local t = seen[name]
+	if type(t) ~= "table" then t = {}; seen[name] = t end
+	if not t[id] then
+		t[id] = true
+		rangeDirty = true
+	end
+end
+
+-- Buff-ID:n för grinden: tabellens och de som setts. nil = buffen har aldrig setts på dig.
+local function gateIDs(name)
+	local seen = ns.char.totemBuffSeen and ns.char.totemBuffSeen[name]
+	if type(seen) ~= "table" then return nil end
+	local set, any = {}, false
+	for id in pairs(seen) do
+		if type(id) == "number" then set[id] = true; any = true end
+	end
+	if not any then return nil end
+	for _, id in ipairs(ns.TOTEM_BUFFS[name].ids) do set[id] = true end
+	local list = {}
+	for id in pairs(set) do table.insert(list, id) end
+	table.sort(list)
+	return list
+end
+
+local function drawRangeMark(visual)
+	local red = visual:CreateTexture(nil, "ARTWORK")
+	red:SetPoint("TOPLEFT", 1, -1)
+	red:SetPoint("BOTTOMRIGHT", -1, 1)
+	red:SetColorTexture(1, 0, 0, 0.35)
+	local fs = visual:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	fs:SetPoint("CENTER", visual, "CENTER", 0, 0)
+	if not ns.Theme.Classic() then pcall(fs.SetFontObject, fs, ns.Theme.Font("FarseerFontLabel")) end
+	fs:SetTextColor(1, 0.3, 0.3)
+	fs:SetText("OOR")
+end
+
+function TO:SetupRangeGates()
+	local AG = ns.AuraGate
+	if not (bar and AG) or rangeGateError then return false end
+	if AG.Locked() then return false end
+	rangeDirty = false
+	local size = ns.char.bars.totems.size or 34
+	local scale = ns.get(bar.GetScale, bar)
+	if type(scale) ~= "number" or scale <= 0 then scale = 1 end
+	local want = {}
+	if ns.char.totemAlerts.range then
+		for name in pairs(ns.TOTEM_BUFFS) do
+			local ids = ns.Spellbook:Knows(name) and gateIDs(name)
+			local el = ids and ns.Spellbook:TotemElement(name)
+			local slot = el and ns.SLOT[el]
+			if slot and buttons[slot] then
+				want[name] = { ids = ids, slot = slot, sig = table.concat(ids, ",") .. ":" .. size .. ":" .. scale }
+			end
+		end
+	end
+	for name, g in pairs(rangeGates) do
+		if not want[name] or want[name].sig ~= g.sig then
+			g.gate:Drop()
+			rangeGates[name] = nil
+		end
+	end
+	for name, w in pairs(want) do
+		if not rangeGates[name] then
+			local b = buttons[w.slot]
+			local gate, err = AG.New({
+				unit = "player", filter = "HELPFUL", ids = w.ids, active = false,
+				width = size, height = size, scale = scale,
+				strata = ns.get(bar.GetFrameStrata, bar), level = (ns.get(b.GetFrameLevel, b) or 1) + 10,
+				place = function(host) host:SetPoint("TOPLEFT", b, "TOPLEFT", 0, 0) end,
+			})
+			if gate then
+				drawRangeMark(gate.visual)
+				rangeGates[name] = { gate = gate, sig = w.sig, slot = w.slot }
+			elseif err == "locked" then
+				rangeDirty = true
+				break
+			else
+				rangeGateError = err
+				break
+			end
+		end
+	end
+	return true
+end
+
+-- Visa grinden för det totem som står i slotten, när buffen inte går att läsa (annars sköter
+-- CheckRange markeringen själv)
+function TO:UpdateRangeGates(now)
+	if next(rangeGates) == nil then return end
+	local on = ns.char.totemAlerts.range and bar and bar:IsShown()
+	for name, g in pairs(rangeGates) do
+		local s = state[g.slot]
+		local show = on and s and s.name == name and now - s.start >= 3 and self:BuffState(name) == nil
+		g.gate:SetShown(show)
+	end
+end
+
+function TO:RangeGate(name) return rangeGates[name] and rangeGates[name].gate or nil end
+function TO:RangeGatesDirty() rangeDirty = true end
+function TO:ResetRangeGates()
+	if InCombatLockdown() then return false end
+	for name, g in pairs(rangeGates) do
+		g.gate:Drop()
+		rangeGates[name] = nil
+	end
+	rangeGateError = nil
+	rangeDirty = true
+	return true
+end
+function TO:RangeGateState()
+	if not ns.char.totemAlerts.range then return "off" end
+	if rangeGateError then return "unavailable: " .. tostring(rangeGateError) end
+	local n = 0
+	for _ in pairs(rangeGates) do n = n + 1 end
+	if n == 0 then return "no totem buff seen on you yet (stand by a buff totem out of combat once)" end
+	return n .. " totem buff(s) watched by the game"
 end
 
 function TO:CheckRange()
@@ -251,9 +385,10 @@ function TO:CheckRange()
 				range[slot] = r
 			end
 			if now - s.start >= 3 then
-				local st = self:BuffState(s.name)
+				local st, buffID = self:BuffState(s.name)
 				if st == true then
 					r.seen, r.miss, r.out = true, 0, false
+					rememberBuff(s.name, buffID)
 				elseif st == false and r.seen then
 					r.miss = r.miss + 1
 					if r.miss >= 2 and not r.out then
@@ -274,6 +409,8 @@ function TO:CheckRange()
 		end
 	end
 	self:UpdateRangeMarks()
+	if rangeDirty then self:SetupRangeGates() end
+	self:UpdateRangeGates(now)
 end
 
 ---------------------------------------------------------------------------------------------------
@@ -780,10 +917,11 @@ function TO:OnShamanLogin()
 			local cfg = ns.char.bars.totems
 			ns.placeFrame(bar, cfg)
 			bar:SetShown(cfg.show)
+			rangeDirty = true
 		end)
 		TO:ApplyCallButton()
 	end)
-	ns.listen("SPELLS_CHANGED", function() TO:ApplyCallButton() end)
+	ns.listen("SPELLS_CHANGED", function() TO:ApplyCallButton(); rangeDirty = true end)
 	-- Täckningen gäller bara utanför strid: töm direkt när striden börjar
 	ns.listen("COMBAT_START", function() TO:UpdateCoverage(true) end)
 	ns.listen("TOTEMS_CHANGED", function() TO:UpdateCoverage() end)

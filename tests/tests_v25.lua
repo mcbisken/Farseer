@@ -259,8 +259,8 @@ test("v25: Procs-fliken har reglagen och rapporten nämner overlayen", function(
 	local found = {}
 	local function walk(w)
 		local t = w.__text
-		-- Knappen själv går före sin text (det är knappen som klickas)
-		if type(t) == "string" and (w.__kind == "Button" or not found[t]) then found[t] = w end
+		-- Knappen själv går före sin text (det är knappen som klickas); den första med texten gäller
+		if type(t) == "string" and (not found[t] or (w.__kind == "Button" and found[t].__kind ~= "Button")) then found[t] = w end
 		for _, ch in ipairs(w.__children or {}) do walk(ch) end
 	end
 	walk(_G.FarseerOptions or UIParent)

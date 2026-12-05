@@ -77,13 +77,16 @@ tab("procs", "Procs", function(p, track)
 	local c = ns.char.procs
 	local bar = ns.char.bars.procs
 	local function overlayChanged() ns.Procs:MaelstromOverlayChanged() end
+	local ca = ns.char.charAlerts
+	local function alertsChanged() ns.CharAlerts:Changed() end
 	column(p, 4, "Procs box", {
 		{ "Show procs box", function() return bar.show end, function(v) bar.show = v; changed() end,
 			"The box above the HUD. Move it by unlocking (minimap icon, right-click)." },
 		{ "Maelstrom Weapon stacks", function() return c.maelstrom end, function(v) c.maelstrom = v; changed() end,
 			"Icon with stack count. Lights up at 5. Only shown if you have the talent/rune." },
 		{ "Sound at 5 stacks", function() return c.maelstromSound end, function(v) c.maelstromSound = v end,
-			"Only when the count can be read (the game may hide it in combat; the icon still lights up)." },
+			"In combat the game hides the count, so Farseer works it out from Lightning Bolt's mana cost (each stack "
+				.. "takes 20 % off). That starts once it has seen the cost follow your stacks out of combat, e.g. right after a fight." },
 		{ "Flash procs", function() return c.flash end, function(v) c.flash = v; changed() end,
 			"Maelstrom flashes at 5 stacks; Stormstrike, Clearcasting and Flurry flash while they are up; the shield flashes red when its charges run low. Off = steady." },
 		{ "Elemental Focus (Clearcasting)", function() return c.clearcast end, function(v) c.clearcast = v; changed() end,
@@ -125,6 +128,23 @@ tab("procs", "Procs", function(p, track)
 			"Shows the arcs where they will appear." },
 		{ "A changed size or place shows right away here; in combat the real arcs follow once the fight is over.",
 			label = true, height = 34 },
+		{ "Alerts next to your character", header = true },
+		{ "Flame Shock missing on target", function() return ca.flame ~= false end, function(v) ca.flame = v; alertsChanged() end,
+			"Left of your character, in combat with an enemy targeted, while your Flame Shock is not on it. The game decides, so it works in combat." },
+		{ "Stormstrike ready", function() return ca.stormstrike ~= false end, function(v) ca.stormstrike = v; alertsChanged() end,
+			"Left of your character, in combat with an enemy targeted, while Stormstrike is off cooldown." },
+		{ "Shield missing", function() return ca.shield ~= false end, function(v) ca.shield = v; alertsChanged() end,
+			"Right of your character, in combat, while neither Lightning Shield nor Water Shield is on you. Starts once Farseer has seen your shield out of combat." },
+		{ "Clearcasting", function() return ca.clearcast ~= false end, function(v) ca.clearcast = v; alertsChanged() end,
+			"Right of your character while Clearcasting (Elemental Focus) is up." },
+		{ "Icon size", stepper = true, min = 28, max = 72, step = 4,
+			function() return ca.size or 40 end, function(v) ca.size = v; alertsChanged() end },
+		{ "Distance from the middle", stepper = true, min = 100, max = 500, step = 10,
+			function() return ca.dist or 220 end, function(v) ca.dist = v; alertsChanged() end },
+		{ "Up / down", stepper = true, min = -300, max = 300, step = 10,
+			function() return ca.y or 0 end, function(v) ca.y = v; alertsChanged() end },
+		{ "Show for 3 seconds", button = true, function() ns.CharAlerts:Preview(3) end,
+			"Shows the alerts where they will appear." },
 	}, track)
 end)
 
@@ -156,11 +176,12 @@ tab("alerts", "Alerts", function(p, track)
 		{ "Quiet when solo", function() return adv.soloQuiet end, function(v) adv.soloQuiet = v end,
 			"Solo outside instances: no \"DROP TOTEMS!\", no out-of-range or expiry warnings (nice while leveling)." },
 		{ "Low mana: suggestion", function() return c.mana end, function(v) c.mana = v end,
-			"In combat: warning with suggestions in the order Mana Tide Totem, Water Shield, Mana Spring Totem." },
+			"In combat: warning with suggestions in the order Mana Tide Totem, Water Shield, Mana Spring Totem. When the game "
+				.. "hides your mana in combat, it shows a small LOW MANA box itself instead (no percentage, no sound)." },
 		{ "Threshold (% mana)", stepper = true, min = 5, max = 60, step = 5,
 			function() return c.manaPct or 25 end, function(v) c.manaPct = v end },
 		{ "Purge: target has magic buffs", function() return c.purge end, function(v) c.purge = v; changed() end,
-			"Icon of the buff Purge removes. Works when the game shows enemy buffs (usually out of combat)." },
+			"Icon of a buff on your target that Purge removes. In combat the game draws it itself." },
 		{ "...warn in PvP mode", function() return c.purgeAlertPvp end, function(v) c.purgeAlertPvp = v end },
 		{ "Enemy casts (castbar + \"Earth Shock!\")", function() return c.enemyCasts end, function(v) c.enemyCasts = v end,
 			"Target and focus. Name and time are shown when the game provides them; otherwise just that the enemy is casting." },
@@ -192,7 +213,7 @@ tab("alerts", "Alerts", function(p, track)
 			"Situation and counter-totem buttons turn blue when you don't have the mana for the totem." },
 		{ "Mark totems that don't reach you", function() return ta.range end, function(v) ta.range = v end,
 			"Buff totems (Strength of Earth, Mana Spring, Grace of Air ...): red box and OOR on the totem bar when the buff "
-				.. "isn't on you. Only when the game shows your buffs (usually out of combat)." },
+				.. "isn't on you. In combat the game draws the mark itself, for totem buffs it has seen on you before." },
 		{ "...and warn once per totem", function() return ta.rangeAlert end, function(v) ta.rangeAlert = v end },
 		{ "Totemic Call button on totem bar", function() return ta.callButton end,
 			function(v) ta.callButton = v; ns.Totems:ApplyCallButton() end,

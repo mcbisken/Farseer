@@ -238,7 +238,7 @@ C_Spell = {
 	GetSpellInfo = function(name)
 		local id = type(name) == "number" and name or MOCK.known[name]
 		if not id then return nil end
-		return { spellID = id, name = MOCK.spellNames[id], iconID = 1000 + id }
+		return { spellID = id, name = MOCK.spellNames[id], iconID = 1000 + id, castTime = MOCK.castTime and MOCK.castTime[id] }
 	end,
 	GetSpellName = function(id) return MOCK.spellNames[id] end,
 	GetSpellTexture = function(x)

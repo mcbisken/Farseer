@@ -350,12 +350,86 @@ end
 ---------------------------------------------------------------------------------------------------
 -- Maelstrom Weapon
 ---------------------------------------------------------------------------------------------------
+-- Stackarna ur Lightning Bolts manakostnad (som ProcDoc gör): varje stack drar 20 % av kostnaden, och en
+-- spells kostnad och casttid går att läsa i strid fast buffen är secret. Kostnaden utan stackar lärs
+-- utanför strid, där stackarna går att läsa. Vägen används först när kostnaden en gång har setts följa
+-- stackarna (kvar efter en strid), så en annan regel i klienten ger inga fel tal.
+local MW_PER_STACK = 0.2
+local MW_COST_TOLERANCE = 0.03
+
+local function boltCost()
+	local id = ns.Spellbook:ID("Lightning Bolt")
+	if not id or not (C_Spell and C_Spell.GetSpellPowerCost) then return nil end
+	local costs = ns.get(C_Spell.GetSpellPowerCost, id)
+	if type(costs) ~= "table" then return nil end
+	for _, c in ipairs(costs) do
+		local kind = ns.field(c, "type")
+		if kind == 0 or (kind == nil and #costs == 1) then
+			local v = ns.field(c, "cost")
+			if type(v) == "number" then return v, id end
+		end
+	end
+	return nil
+end
+
+local function boltCastTime(id)
+	local info = C_Spell and C_Spell.GetSpellInfo and ns.get(C_Spell.GetSpellInfo, id)
+	local ct = ns.field(info, "castTime")
+	return type(ct) == "number" and ct or nil
+end
+
+-- Stackarna är lästa (n): lär Lightning Bolts egen kostnad vid 0, och kontrollera regeln vid 1-4
+function PC:LearnBoltCost(n)
+	local max = ns.MAELSTROM_MAX or 5
+	local cost, id = boltCost()
+	if not cost or cost <= 0 or n >= max then return end   -- gratis (Clearcasting, 5 stackar) säger inget
+	local m = ns.char.mwCost
+	if type(m) ~= "table" then m = {}; ns.char.mwCost = m end
+	if n == 0 then
+		m.id, m.zero = id, cost
+	elseif m.id == id and type(m.zero) == "number" and m.zero > 0 then
+		if math.abs(cost - m.zero * (1 - MW_PER_STACK * n)) <= MW_COST_TOLERANCE * m.zero then m.ok = true end
+	end
+end
+
+-- Stackarna just nu ur kostnaden, eller nil när det inte går att säga
+function PC:MaelstromFromCost()
+	local m = ns.char.mwCost
+	if type(m) ~= "table" or not m.ok or type(m.zero) ~= "number" or m.zero <= 0 then return nil end
+	if not ns.Spellbook:Knows("Maelstrom Weapon") then return nil end
+	local cost, id = boltCost()
+	if not cost or id ~= m.id then return nil end
+	local max = ns.MAELSTROM_MAX or 5
+	if cost <= 0 then
+		-- Gratis: vid 5 stackar är den också omedelbar. Gratis av annat skäl (Clearcasting) = okänt.
+		if boltCastTime(id) == 0 then return max end
+		return nil
+	end
+	local x = (1 - cost / m.zero) / MW_PER_STACK
+	local n = math.floor(x + 0.5)
+	if n < 0 or n >= max or math.abs(x - n) > 0.2 then return nil end
+	return n
+end
+function PC:MaelstromCostState()
+	local m = ns.char.mwCost
+	if type(m) ~= "table" or not m.zero then return "not learned yet (needs Lightning Bolt and readable stacks)" end
+	if not m.ok then return "cost learned, not confirmed yet (keep stacks until a fight ends)" end
+	return "confirmed"
+end
+
+-- Ger antalet, det råa (kanske secret) värdet, auran och om antalet är uppskattat ur kostnaden
 function PC:Maelstrom()
-	local a = playerAura(ns.MAELSTROM_BUFF, "Maelstrom Weapon", mwInstance)
+	local a, blocked = playerAura(ns.MAELSTROM_BUFF, "Maelstrom Weapon", mwInstance)
 	local inst = instanceOf(a)
 	if inst then mwInstance = inst elseif not present(a) then mwInstance = nil end
 	local n, raw = applications(a)
-	return n, raw, a
+	if n ~= nil and not blocked then
+		self:LearnBoltCost(n)
+		return n, raw, a, false
+	end
+	local est = self:MaelstromFromCost()
+	if est ~= nil then return est, raw, a, true end
+	return n, raw, a, false
 end
 
 -- Ikonen: Maelstrom Weapon är en rune/talang och finns ofta inte i spellboken, så namnuppslaget ger
@@ -933,7 +1007,7 @@ end
 function PC:UpdateMaelstrom()
 	local f = icons.maelstrom
 	if not (cfg().maelstrom and ns.Spellbook:Knows("Maelstrom Weapon")) then setOff(f) return end
-	local n, raw, aura = self:Maelstrom()
+	local n, raw, aura, est = self:Maelstrom()
 	local max = ns.MAELSTROM_MAX or 5
 	-- Buffens ikon kan vara secret i strid: SetTexture tar emot den ändå, annars filen
 	if not pcall(function() f.icon:SetTexture(self:MaelstromIcon(aura)) end) then f.icon:SetTexture(MW_ICON) end
@@ -947,8 +1021,9 @@ function PC:UpdateMaelstrom()
 		f.sensor:Hide()
 		if f.sensor.pulse then f.sensor.pulse:Set(false) end
 		f.glow:Off()
-		checkBadge(box, n)
-		-- Ljudet går bara när antalet går att läsa (utanför strid / om spelet visar det)
+		-- Brickan kontrolleras bara mot lästa stackar, inte mot en uppskattning ur kostnaden
+		if not est then checkBadge(box, n) end
+		-- Ljudet går när antalet går att läsa, eller i strid ur Lightning Bolts kostnad
 		if n then
 			if n >= max and (mwLast or 0) < max and cfg().maelstromSound then
 				pcall(PlaySound, SOUNDKIT and SOUNDKIT.ALARM_CLOCK_WARNING_3 or 12889, "Master")
@@ -1871,12 +1946,94 @@ function PC:ManaAdvice()
 	return nil, "Downrank your heals, use a mana potion or drink after the fight."
 end
 
+-- Manan är secret i strid i Forever. Spelet kan jämföra den mot en tröskel åt oss (som ShamanAlerts gör):
+-- en stegkurva ger 1 under tröskeln och 0 över, och svaret går oläst till rutans alpha. Addonet vet
+-- alltså inte om rutan syns: ingen procent och inget ljud den vägen.
+local lowManaCurve, lowManaCurveAt
+local function manaCurve(limit)
+	if not (UnitPowerPercent and C_CurveUtil and C_CurveUtil.CreateCurve and Enum and Enum.LuaCurveType) then return nil end
+	if lowManaCurveAt ~= limit then
+		local ok, curve = pcall(function()
+			local x = C_CurveUtil.CreateCurve()
+			x:SetType(Enum.LuaCurveType.Step)
+			x:AddPoint(0, 1)
+			x:AddPoint(limit / 100, 0)
+			return x
+		end)
+		lowManaCurve, lowManaCurveAt = ok and curve or false, limit
+	end
+	return lowManaCurve or nil
+end
+
+local lowManaBox
+local function buildLowManaBox()
+	local f = CreateFrame("Frame", "FarseerLowMana", UIParent)
+	f:SetSize(250, 40)
+	local alert = rawget(_G, "FarseerAlert")
+	if alert then
+		f:SetPoint("TOP", alert, "BOTTOM", 0, -6)
+	else
+		f:SetPoint("CENTER", UIParent, "CENTER", 0, 150)
+	end
+	pcall(f.SetFrameStrata, f, "HIGH")
+	noMouse(f)
+	local bg = f:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	bg:SetColorTexture(0.03, 0.05, 0.09, 0.85)
+	ns.Theme.Border(f, { 0.3, 0.55, 1, 1 }, "BORDER", 0)
+	f.icon = f:CreateTexture(nil, "ARTWORK")
+	f.icon:SetSize(32, 32)
+	f.icon:SetPoint("LEFT", f, "LEFT", 4, 0)
+	f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	f.title:SetPoint("TOPLEFT", f.icon, "TOPRIGHT", 6, -1)
+	f.title:SetTextColor(0.45, 0.7, 1)
+	f.title:SetText("LOW MANA")
+	f.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	f.text:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -2)
+	f.text:SetWidth(204)
+	f.text:SetJustifyH("LEFT")
+	pcall(f.text.SetWordWrap, f.text, false)
+	f:Hide()
+	return f
+end
+
+-- curve = nil: göm rutan. Annars: visa den och låt spelet sätta dess alpha efter manan.
+function PC:ShowLowManaBox(curve)
+	if not curve then
+		if lowManaBox and lowManaBox:IsShown() then lowManaBox:Hide() end
+		return false
+	end
+	local ok, alpha = pcall(UnitPowerPercent, "player", 0, true, curve)   -- 0 = mana
+	if not ok or not (ns.isSecret(alpha) or alpha ~= nil) then return self:ShowLowManaBox(nil) end
+	lowManaBox = lowManaBox or buildLowManaBox()
+	local f = lowManaBox
+	local spell, text = self:ManaAdvice()
+	f.icon:SetTexture(ns.spellIcon(spell or "Mana Spring Totem"))
+	f.text:SetText(text or "")
+	if not pcall(f.SetAlpha, f, alpha) then return self:ShowLowManaBox(nil) end
+	if not f:IsShown() then f:Show() end
+	return true
+end
+function PC:LowManaBox() return lowManaBox and lowManaBox:IsShown() and lowManaBox or nil end
+function PC:LowManaState()
+	if not cfg().mana then return "off" end
+	if manaCurve(cfg().manaPct or 25) then return "the game compares your mana when it is hidden (no percentage, no sound)" end
+	return "only when your mana can be read (this client has no curves)"
+end
+
 function PC:CheckMana()
 	local c = cfg()
-	if not c.mana then return end
-	local pct = self:ManaPct()
-	if not pct then return end
+	if not c.mana then self:ShowLowManaBox(nil) return end
 	local limit = c.manaPct or 25
+	local pct = self:ManaPct()
+	if not pct then
+		-- Oläsbar mana i strid: spelet jämför själv mot tröskeln
+		local show = InCombatLockdown() and ns.Alert:Allowed()
+		self:ShowLowManaBox(show and manaCurve(limit) or nil)
+		return
+	end
+	self:ShowLowManaBox(nil)
 	if pct > limit + 15 or not InCombatLockdown() then
 		manaArmed = true
 		return
@@ -1920,11 +2077,129 @@ function PC:Purgeable(unit)
 	return out
 end
 
+-- Purge i strid: fiendens buffar går inte att läsa där. Spelets container på target med filtret
+-- HELPFUL|RAID_PLAYER_DISPELLABLE (som ShamanAlerts gör) låter spelet avgöra vilka buffar du kan ta
+-- bort; knappen finns bara medan en sådan buff sitter på target och visar dess ikon.
+local purgeBox            -- nil = inte försökt, false = gick inte, annars { container, button, glows }
+local PURGE_FILTER = "HELPFUL|RAID_PLAYER_DISPELLABLE"
+
+local function initPurgeButton(box, button)
+	local f = icons.purge
+	local size = f:GetWidth()
+	if type(size) ~= "number" or size <= 0 then size = ns.char.bars.procs.size or 36 end
+	placeGameButton(button, size)
+	noMouse(button)
+	local tex = button:CreateTexture(nil, "ARTWORK")
+	tex:SetPoint("TOPLEFT", 1, -1)
+	tex:SetPoint("BOTTOMRIGHT", -1, 1)
+	tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	tex:SetTexture(ns.spellIcon("Purge"))
+	pcall(button.SetIcon, button, tex)
+	local glow = CreateFrame("Frame", nil, button)
+	glow:SetPoint("CENTER", button, "CENTER")
+	glow:SetSize(size * 1.7, size * 1.7)
+	glow:SetFrameLevel(button:GetFrameLevel() + 2)
+	local gt = glow:CreateTexture(nil, "OVERLAY")
+	gt:SetAllPoints()
+	gt:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+	pcall(gt.SetBlendMode, gt, "ADD")
+	gt:SetVertexColor(0.75, 0.45, 1)
+	table.insert(box.glows, { frame = glow, pulse = addPulse(glow) })
+	local edge = CreateFrame("Frame", nil, button)
+	edge:SetAllPoints(button)
+	edge:SetFrameLevel(button:GetFrameLevel() + 3)
+	ns.Theme.Border(edge, { 0, 0, 0, 1 }, "OVERLAY", 0)
+	box.button = button
+	PC:FlashPurgeBox()
+	PC.dirty = true
+end
+
+function PC:SetupPurgeBox()
+	if purgeBox ~= nil then return purgeBox end
+	if not frame or InCombatLockdown() or aurasSecret() then return nil end
+	if not (cfg().purge and ns.Spellbook:Knows("Purge")) then return nil end
+	local box = { glows = {} }
+	local ok, err = pcall(function()
+		local f = icons.purge
+		local c = CreateFrame("AuraContainer", nil, frame, "CustomAuraContainerTemplate")
+		box.container = c
+		c:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+		c:SetSize(f:GetWidth(), f:GetHeight())
+		c:SetFrameStrata(frame:GetFrameStrata())
+		c:SetFrameLevel(f:GetFrameLevel() + 5)
+		c:SetUnit("target")
+		noMouse(c)
+		-- Inget ID-filter: spelet väljer själv via filtersträngen
+		c:AddAuraSlot("purge", PURGE_FILTER, {
+			initializeFrame = function(button)
+				local ok2, e2 = pcall(initPurgeButton, box, button)
+				if not ok2 then ns.report("Purge container button: " .. tostring(e2)) end
+			end,
+		})
+	end)
+	if not ok then
+		if box.container then pcall(box.container.Hide, box.container) end
+		purgeBox = false
+		PC.purgeBoxError = tostring(err)
+		return false
+	end
+	purgeBox = box
+	return box
+end
+
+function PC:ResetPurgeBox()
+	if InCombatLockdown() then return false end
+	if purgeBox and purgeBox.container then pcall(purgeBox.container.Hide, purgeBox.container) end
+	purgeBox = nil
+	PC.purgeBoxError = nil
+	return true
+end
+
+function PC:PurgeBoxState()
+	if purgeBox == nil then return "not built" end
+	if purgeBox == false then return "unavailable: " .. tostring(PC.purgeBoxError) end
+	return purgeBox.button and "active" or "waiting for a buff to purge"
+end
+
+function PC:FlashPurgeBox()
+	local box = purgeBox
+	if not box then return end
+	local on = flashOn()
+	for _, g in ipairs(box.glows) do
+		pcall(g.frame.SetShown, g.frame, on)
+		if g.pulse then pcall(g.pulse.Set, g.pulse, on) end
+	end
+end
+
+function PC:StylePurgeBox()
+	local box = purgeBox
+	if not box or InCombatLockdown() then return end
+	local f = icons.purge
+	pcall(box.container.SetShown, box.container, cfg().purge and ns.Spellbook:Knows("Purge") and true or false)
+	self:FlashPurgeBox()
+	local size = f:GetWidth()
+	if type(size) == "number" and size > 0 then
+		pcall(box.container.SetSize, box.container, size, size)
+		if box.button then pcall(box.button.SetSize, box.button, size, size) end
+		for _, g in ipairs(box.glows) do pcall(g.frame.SetSize, g.frame, size * 1.7, size * 1.7) end
+	end
+end
+
 function PC:UpdatePurge()
 	local f = icons.purge
 	if not (cfg().purge and ns.Spellbook:Knows("Purge") and maybeHostile("target")) then setShown(f, false) return end
 	local list = self:Purgeable("target")
-	if list == nil then return end   -- secret: behåll det vi visade
+	if list == nil then
+		-- Går inte att läsa (strid): med containern ritar spelet buffen. Vår ikon är då en osynlig plats
+		-- i raden; utan container står det vi visade kvar.
+		if purgeBox then
+			f.buffs = nil
+			setShown(f, true)
+			placeholder(f)
+		end
+		return
+	end
+	f.icon:SetAlpha(1)
 	f.buffs = list
 	if #list == 0 then setShown(f, false) return end
 	f.icon:SetTexture(list[1].icon or ns.spellIcon("Purge"))
@@ -2203,17 +2478,10 @@ function PC:SetShown(show)
 	self:Layout()
 end
 
--- Mallen CustomAuraContainerTemplate ligger i Blizzards addon: ladda det om det inte redan är laddat
-local function loadContainerAddon()
-	if InCombatLockdown() or not (C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.LoadAddOn) then return end
-	if ns.get(C_AddOns.IsAddOnLoaded, "Blizzard_AuraContainer") then return end
-	pcall(C_AddOns.LoadAddOn, "Blizzard_AuraContainer")
-end
-
 -- Spelets aura-containrar: byggs (en gång) och får storlek/synlighet. Bara utanför strid och när aurorna
 -- går att läsa; varje del kontrollerar det själv.
 function PC:SetupBoxes()
-	loadContainerAddon()
+	ns.AuraGate.Load()   -- mallen ligger i Blizzards addon
 	self:SetupMaelstromOverlay()
 	self:SetupMaelstromBox()
 	self:StyleMaelstromBox()
@@ -2221,6 +2489,8 @@ function PC:SetupBoxes()
 	self:StyleShieldBox()
 	self:SetupProcBoxes()
 	self:StyleProcBoxes()
+	self:SetupPurgeBox()
+	self:StylePurgeBox()
 end
 
 function PC:Refresh()
