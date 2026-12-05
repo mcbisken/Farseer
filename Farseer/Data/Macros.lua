@@ -169,9 +169,15 @@ add({ id = "tot_drop", cat = "Totems", name = "FS DropAll",
 		return "#showtooltip\n/castsequence reset=combat/15 " .. table.concat(list, ", ")
 	end })
 add({ id = "tot_tcall", cat = "Totems", name = "FS TotemCall",
-	desc = "Totemic Call: moves your active totems to you (30 s cd). Shift: Totemic Recall.",
+	desc = "Totemic Call: moves your active totems to you without a targeting click (30 s cd). Alt: to the mouse cursor. "
+		.. "Shift: Totemic Recall. Which of the two is the default is set on the Alerts tab.",
 	build = function(ctx)
-		return "#showtooltip\n" .. ctx.modcast({ { "shift", "Totemic Recall" }, { nil, "Totemic Call" } })
+		-- Spellen riktas mot en plats: med ett mål i makrot slipper du klicka ut siktet
+		local at = "@player"
+		if ns.Totems and ns.Totems.CallTarget and ns.char and ns.char.totemAlerts then at = ns.Totems:CallTarget() end
+		local other = at == "@cursor" and "@player" or "@cursor"
+		return "#showtooltip\n" .. ctx.modcast({ { "shift", "Totemic Recall" }, { "alt", "Totemic Call", other },
+			{ nil, "Totemic Call", at } })
 	end })
 add({ id = "tot_nova", cat = "Totems", name = "FS Nova",
 	desc = "Fire Nova (at your fire totem). Shift: drop Magma Totem first.",

@@ -82,7 +82,10 @@ end
 
 -- Bygg en grind. opts:
 --   unit, filter           enheten och filtersträngen ("HELPFUL", "HARMFUL|PLAYER", ...)
---   ids                    spell-ID:n som räknas (lista), eller nil = allt som filtret släpper igenom
+--   ids                    spell-ID:n som räknas (lista), eller nil = allt som filtret släpper igenom.
+--                          Spelet matchar bara ID:n för buffar på vänliga enheter och debuffar på fiender.
+--   candidates             spelets egna kandidatfilter i stället för ids, t.ex.
+--                          { includeDispelTypes = { Poison = true } } (Blizzard_CustomAuraContainer.lua)
 --   active                 true = innehållet syns när auran finns, false = när den saknas
 --   width, height          innehållets storlek (fast: en ny storlek kräver en ny grind)
 --   place(host)            sätter innehållets plats (SetPoint på värdramen)
@@ -140,7 +143,7 @@ function AG.New(opts)
 		c:SetFlowLayoutMaximumLineSize(w + 2)
 		c:AddAuraGroup("present", opts.filter, {
 			maxFrameCount = 1,
-			candidateFilters = AG.Filter(opts.ids),
+			candidateFilters = opts.candidates or AG.Filter(opts.ids),
 			layout = { elementWidth = w + 1, elementHeight = h, elementSpacing = 0, lineSpacing = 0,
 				groupSpacing = 0, groupLineSpacing = 0 },
 			initializeFrame = function(button)

@@ -23,7 +23,10 @@ local function build(p)
 		{ "Range to target", function() return h.range end, function(v) h.range = v; hudChanged() end,
 			"Shows Shock/Bolt/Melee in green or red, and icons with a range turn red when the target is too far away." },
 		{ "Flame Shock timer", function() return h.flameShock end, function(v) h.flameShock = v; hudChanged() end,
-			"Counted from your own cast (12 s) and shown when you have the same target." },
+			"Shown while your Flame Shock is on your target." },
+		{ "...real time from the game", function() return h.flameReal ~= false end, function(v) h.flameReal = v; hudChanged() end,
+			"The game draws the debuff's real time left, also in combat, so a miss or resist shows no bar. Off: counted "
+				.. "from your own cast (12 s). Turn it off if the bar never appears." },
 		{ "Riptide per target", function() return h.riptide end, function(v) h.riptide = v; hudChanged() end,
 			"Who has your Riptide and for how long (15 s)." },
 		{ "Hint: Chain Heal +25 % on Riptide target", function() return h.chainHealHint end, function(v) h.chainHealHint = v end },

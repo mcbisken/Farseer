@@ -128,6 +128,9 @@ tab("character", "Around you", function(p, track)
 	local ca = ns.char.charAlerts
 	local function overlayChanged() ns.Procs:MaelstromOverlayChanged() end
 	local function alertsChanged() ns.CharAlerts:Changed() end
+	local function alert(key, label, tip)
+		return { label, function() return ca[key] ~= false end, function(v) ca[key] = v; alertsChanged() end, tip }
+	end
 	column(p, 4, "Maelstrom around your character", {
 		{ "Lightning arcs at 5 stacks", function() return c.mwOverlay ~= false end,
 			function(v) c.mwOverlay = v; overlayChanged() end,
@@ -141,17 +144,37 @@ tab("character", "Around you", function(p, track)
 			function() return c.mwOverlayY or 0 end, function(v) c.mwOverlayY = v; overlayChanged() end },
 		{ "Show for 3 seconds", button = true, function() ns.Procs:PreviewMaelstromOverlay(3) end,
 			"Shows the arcs where they will appear." },
-		{ "A changed size or place shows right away here; in combat the real arcs follow once the fight is over.",
-			label = true, height = 34 },
-		{ "Alerts next to your character", header = true },
-		{ "Flame Shock missing on target", function() return ca.flame ~= false end, function(v) ca.flame = v; alertsChanged() end,
-			"Left of your character, in combat with an enemy targeted, while your Flame Shock is not on it. The game decides, so it works in combat." },
-		{ "Stormstrike ready", function() return ca.stormstrike ~= false end, function(v) ca.stormstrike = v; alertsChanged() end,
-			"Left of your character, in combat with an enemy targeted, while Stormstrike is off cooldown." },
-		{ "Shield missing", function() return ca.shield ~= false end, function(v) ca.shield = v; alertsChanged() end,
-			"Right of your character, in combat, while neither Lightning Shield nor Water Shield is on you. Starts once Farseer has seen your shield out of combat." },
-		{ "Clearcasting", function() return ca.clearcast ~= false end, function(v) ca.clearcast = v; alertsChanged() end,
-			"Right of your character while Clearcasting (Elemental Focus) is up." },
+		{ "Buffs from others", header = true },
+		{ "Innervate, Power Infusion, Blessings", function() return ca.received ~= false end,
+			function(v) ca.received = v; alertsChanged() end,
+			"Above your character while Innervate, Power Infusion, Blessing of Protection or Blessing of Freedom is on you, "
+				.. "with the time left. Drawn by the game itself, so it also shows in combat. Uses the alerts' icon size." },
+		{ "Sound when one arrives", function() return ca.receivedSound ~= false end,
+			function(v) ca.receivedSound = v; alertsChanged() end,
+			"The game plays the sound itself, so it also works in combat." },
+		{ "Left / right", stepper = true, min = -500, max = 500, step = 10,
+			function() return ca.rx or 0 end, function(v) ca.rx = v; alertsChanged() end },
+		{ "Up / down", stepper = true, min = -300, max = 350, step = 10,
+			function() return ca.ry or 260 end, function(v) ca.ry = v; alertsChanged() end },
+		{ "Everything on this page is placed from the middle of the screen, where your character stands. A changed "
+			.. "size or place shows right away; the real ones follow once you are out of combat.", label = true, height = 46 },
+	}, track)
+	column(p, 470, "Alerts next to your character", {
+		alert("flame", "Flame Shock missing on target",
+			"Left of your character, in combat with an enemy targeted, while your Flame Shock is not on it. The game decides, so it works in combat."),
+		alert("frost", "Frost Shock missing on a player",
+			"PvP: when your target is an enemy player, the same spot shows Frost Shock missing instead of Flame Shock."),
+		alert("stormstrike", "Stormstrike ready",
+			"Left of your character, in combat with an enemy targeted, while Stormstrike is off cooldown."),
+		alert("shield", "Shield missing",
+			"Right of your character, in combat, while neither Lightning Shield nor Water Shield is on you. Starts once Farseer has seen your shield out of combat."),
+		alert("clearcast", "Clearcasting", "Right of your character while Clearcasting (Elemental Focus) is up."),
+		alert("riptide", "Riptide missing on your focus",
+			"Right of your character, in combat, while your Riptide is not on your focus (set your focus on the tank)."),
+		alert("poison", "Poison on you or your party",
+			"Outer right, while you or someone in your party is poisoned: drop Poison Cleansing Totem or cure it. The game filters by type, so it works in combat."),
+		alert("disease", "Disease on you or your party",
+			"Outer right, while you or someone in your party is diseased: drop Disease Cleansing Totem or cure it."),
 		{ "Show the key on the alerts", function() return ca.keys ~= false end,
 			function(v) ca.keys = v; ns.CharAlerts:Dirty(); alertsChanged() end,
 			"The key that casts the spell, found on your action bars, in bound macros or as a direct spell binding." },
@@ -162,24 +185,7 @@ tab("character", "Around you", function(p, track)
 		{ "Up / down", stepper = true, min = -300, max = 300, step = 10,
 			function() return ca.y or 0 end, function(v) ca.y = v; alertsChanged() end },
 		{ "Show for 3 seconds", button = true, function() ns.CharAlerts:Preview(3) end,
-			"Shows the alerts where they will appear." },
-	}, track)
-	column(p, 470, "Buffs from others", {
-		{ "Innervate, Power Infusion, Blessings", function() return ca.received ~= false end,
-			function(v) ca.received = v; alertsChanged() end,
-			"Above your character while Innervate, Power Infusion, Blessing of Protection or Blessing of Freedom is on you, "
-				.. "with the time left. Drawn by the game itself, so it also shows in combat. Uses the icon size on the left." },
-		{ "Sound when one arrives", function() return ca.receivedSound ~= false end,
-			function(v) ca.receivedSound = v; alertsChanged() end,
-			"The game plays the sound itself, so it also works in combat." },
-		{ "Left / right", stepper = true, min = -500, max = 500, step = 10,
-			function() return ca.rx or 0 end, function(v) ca.rx = v; alertsChanged() end },
-		{ "Up / down", stepper = true, min = -300, max = 350, step = 10,
-			function() return ca.ry or 260 end, function(v) ca.ry = v; alertsChanged() end },
-		{ "Show for 3 seconds", button = true, function() ns.CharAlerts:Preview(3) end,
 			"Shows the alerts and the buff row where they will appear." },
-		{ "Everything on this page is placed from the middle of the screen, where your character stands. A changed "
-			.. "size or place shows right away; the real ones follow once you are out of combat.", label = true, height = 46 },
 	}, track)
 end)
 
@@ -287,6 +293,18 @@ tab("alerts", "Alerts", function(p, track)
 			function(v) ta.callButton = v; ns.Totems:ApplyCallButton() end,
 			"Click: Totemic Call (moves your totems to you). Right-click: Totemic Recall. Lights up when something is "
 				.. "out of range or a party member is missing a buff." },
+		{ "Totemic Call moves totems:", dropdown = true, width = 150, items = {
+			{ text = "To you", value = "player" },
+			{ text = "To the mouse cursor", value = "cursor" },
+			{ text = "Where I click (aim)", value = "aim" },
+		}, function() return ta.callAt or "player" end,
+			function(v)
+				ta.callAt = v
+				ns.Totems:ApplyCallButton()
+				ns.MacroEngine:RefreshSoon(1.5)
+			end,
+			"Totemic Call is aimed at a spot within 30 yd. \"To you\" and \"To the mouse cursor\" skip the targeting click, "
+				.. "on the totem bar button and in the FS TotemCall macro (Alt there gives the other one)." },
 		{ "A totem is only marked once its buff has been seen on you, so an unknown buff ID in Forever gives no "
 			.. "false alarms.", label = true, height = 34 },
 	}, track)

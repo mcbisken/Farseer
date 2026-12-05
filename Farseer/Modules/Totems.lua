@@ -444,7 +444,7 @@ function TO:CheckRange()
 							if call and callWins == false then
 								how = "Recast it or move closer."
 							elseif call then
-								how = "Press Totemic Call (moves your totems to you) or move closer."
+								how = "Press Totemic Call (moves your totems " .. self:CallWhere() .. ") or move closer."
 							end
 							if call and advice then how = how .. " " .. advice end
 							if not soloQuiet() then ns.Alert:Flash("range-" .. slot, (call and callWins ~= false) and ns.TOTEMIC_CALL or s.name, "OUT OF TOTEM RANGE",
@@ -790,7 +790,7 @@ function TO:BuildBar()
 	cb:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:SetText("Totemic Call")
-		GameTooltip:AddLine("Click: move your active totems to you. Glows when one of your totems isn't reaching you.",
+		GameTooltip:AddLine("Click: move your active totems " .. TO:CallWhere() .. ". Glows when one of your totems isn't reaching you.",
 			1, 1, 1, true)
 		GameTooltip:AddLine("Right-click: Totemic Recall (pick them up)", 0.6, 0.8, 1)
 		local advice = TO:CallAdvice()
@@ -831,14 +831,34 @@ function TO:BuildBar()
 	end)
 end
 
+-- Totemic Call riktas mot en plats inom 30 yd (Methods Forever-guider castar den med [@cursor]): utan mål
+-- ger den ett sikte som måste klickas ut. [@player] lägger totemen vid dig på ett tryck, [@cursor] under
+-- muspekaren, och "aim" behåller siktet. Ger målet för makron ("@player", "@cursor" eller nil).
+function TO:CallTarget()
+	local at = ns.char.totemAlerts.callAt
+	if at == "cursor" then return "@cursor" end
+	if at == "aim" then return nil end
+	return "@player"
+end
+function TO:CallMacro()
+	local t = self:CallTarget()
+	return "/cast " .. (t and ("[" .. t .. "] ") or "") .. ns.L(ns.TOTEMIC_CALL)
+end
+function TO:CallWhere()
+	local t = self:CallTarget()
+	return t == "@cursor" and "to the mouse cursor" or t == "@player" and "to you" or "to where you click"
+end
+
 -- Totemic Call-knappen: spells och synlighet (skyddad knapp: bara utanför strid)
 function TO:ApplyCallButton()
 	local cb = self.callButton
 	if not cb then return end
 	ns.afterCombat("totemic-call", function()
 		local show = ns.char.totemAlerts.callButton and ns.Spellbook:Knows(ns.TOTEMIC_CALL)
-		cb:SetAttribute("type1", show and "spell" or nil)
-		cb:SetAttribute("spell1", show and ns.L(ns.TOTEMIC_CALL) or nil)
+		-- Makro i stället för spell: bara så går målet (@player/@cursor) att ange
+		cb:SetAttribute("type1", show and "macro" or nil)
+		cb:SetAttribute("macrotext1", show and TO:CallMacro() or nil)
+		cb:SetAttribute("spell1", nil)
 		local recall = ns.Spellbook:Knows(ns.RECALL)
 		cb:SetAttribute("type2", recall and "spell" or nil)
 		cb:SetAttribute("spell2", recall and ns.L(ns.RECALL) or nil)

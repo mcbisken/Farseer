@@ -243,7 +243,8 @@ test("totems: utom räckhåll + Totemic Call", function()
 	local cb = _G.FarseerTotemicCall
 	ns.char.advisor.soloQuiet = false   -- v1.7: solo utanför instanser är räckviddsvarningen tyst som standard
 	ns.Totems:ApplyCallButton()
-	check(cb:IsShown() and cb:GetAttribute("spell1") == "Totemic Call" and cb:GetAttribute("spell2") == "Totemic Recall",
+	-- v2.10: Totemic Call castas med ett makro som anger målet (ingen sikt-klick)
+	check(cb:IsShown() and cb:GetAttribute("macrotext1") == "/cast [@player] Totemic Call" and cb:GetAttribute("spell2") == "Totemic Recall",
 		"Totemic Call-knapp")
 	local function cast(name) MOCK.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "g", MOCK.known[name]) end
 	aura({ name = "Strength of Earth", spellId = 777 })

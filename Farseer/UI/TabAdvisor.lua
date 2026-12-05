@@ -15,7 +15,7 @@ local RULES = {
 	{ "fearMobs", "Fear mobs on target/nameplates -> Tremor", "The list below. Add your own mobs." },
 	{ "pvpClass", "PvP: enemy class -> counter totem", "Warlock/Priest -> Tremor, Rogue/Hunter -> Poison Cleansing, Mage -> Grounding, Warrior -> Earthbind, etc." },
 	{ "pvpNearby", "PvP: also enemies that are only nearby", "Off: only your target/focus and enemies that are targeting you trigger counter totems. On: every enemy player on a nameplate near you counts." },
-	{ "dispel", "Poison/disease on group -> Cleansing", "Reads auras on you and your party. In combat the game may lock auras; then only what can be read is warned about." },
+	{ "dispel", "Poison/disease on group -> Cleansing", "Reads auras on you and your party. In combat the game locks them: then the POISON / DISEASE alerts next to your character take over (tab Around you)." },
 	{ "boss", "Boss/zone -> resist totem", "Onyxia/Molten Core -> Fire Resistance, Sapphiron -> Frost Resistance, etc. + custom rules." },
 	{ "noTotems", "Remind in combat without totems", "After 8 s in combat without a single totem." },
 	{ "callMissing", "Suggest Call when 2+ totems are down", "In combat, when two or more totems of the set loaded in Call of the Elements are gone: one right-click drops the set again. A different totem in the same element doesn't count as gone." },

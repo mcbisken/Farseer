@@ -52,7 +52,26 @@ local function shieldIDs()
 	return list
 end
 
--- side: -1 = vänster om karaktären, 1 = höger. gate = spelet avgör (auran saknas/finns).
+-- Vilket botemedel du har mot en debufftyp: totemet (hela gruppen) före den enskilda spellen
+local CLEANSERS = {
+	Poison = { "Poison Cleansing Totem", "Cure Poison" },
+	Disease = { "Disease Cleansing Totem", "Cure Disease" },
+}
+local function cleanser(kind)
+	for _, spell in ipairs(CLEANSERS[kind]) do
+		if ns.Spellbook:Knows(spell) then return spell end
+	end
+end
+local GROUP_UNITS = { "player", "party1", "party2", "party3", "party4" }
+
+local function playerTarget() return ns.get(UnitIsPlayer, "target") == true end
+local function friendlyFocus()
+	return ns.get(UnitExists, "focus") == true and ns.get(UnitCanAssist, "player", "focus") == true
+		and ns.get(UnitIsDeadOrGhost, "focus") ~= true
+end
+local frostActive   -- sätts nedan: är Frost Shock-varningen med?
+
+-- side: -1 = vänster om karaktären, 1 = höger, ±2 = kolumnen utanför. gate = spelet avgör (auran saknas/finns).
 -- usable() = hör varningen till den här karaktären, when() = är den aktuell just nu (det addonet vet).
 local ALERTS = {
 	{ key = "flame", side = -1, caption = "NO FLAME SHOCK", color = { 1, 0.45, 0.1 },
@@ -61,7 +80,17 @@ local ALERTS = {
 		gate = { unit = "target", filter = "HARMFUL|PLAYER", active = false },
 		ids = function() return spellIDs("Flame Shock") end,
 		usable = function() return ns.Spellbook:Knows("Flame Shock") end,
-		when = function() return InCombatLockdown() and hostileTarget() end },
+		-- Mot en spelare gäller Frost Shock i stället (när den varningen är med)
+		when = function() return InCombatLockdown() and hostileTarget() and not (frostActive() and playerTarget()) end },
+	-- Frost Shock saknas på en spelare du har som target (PvP: håll dem saktade). Delar plats med Flame
+	-- Shock: de visas aldrig samtidigt.
+	{ key = "frost", side = -1, share = "flame", caption = "NO FROST SHOCK", color = { 0.4, 0.7, 1 },
+		icon = function() return ns.spellIcon("Frost Shock") end,
+		spell = function() return "Frost Shock" end,
+		gate = { unit = "target", filter = "HARMFUL|PLAYER", active = false },
+		ids = function() return spellIDs("Frost Shock") end,
+		usable = function() return ns.Spellbook:Knows("Frost Shock") end,
+		when = function() return InCombatLockdown() and hostileTarget() and playerTarget() end },
 	{ key = "stormstrike", side = -1, caption = "STORMSTRIKE", color = { 0.45, 0.75, 1 },
 		icon = function() return ns.spellIcon("Stormstrike") end,
 		spell = function() return "Stormstrike" end,
@@ -86,12 +115,37 @@ local ALERTS = {
 		ids = function() local d = procDef("clearcast"); return d and d.ids or {} end,
 		usable = function() local d = procDef("clearcast"); return d ~= nil and ns.Procs:ProcExpected(d) == true end,
 		when = function() return true end },
+	-- Riptide saknas på ditt focus (healer: den ska ligga på tanken). Din egen Riptide, i strid.
+	{ key = "riptide", side = 1, caption = "NO RIPTIDE", color = { 0.3, 0.8, 0.9 },
+		icon = function() return ns.spellIcon("Riptide") end,
+		spell = function() return "Riptide" end,
+		gate = { unit = "focus", filter = "HELPFUL|PLAYER", active = false },
+		ids = function() return spellIDs("Riptide") end,
+		usable = function() return ns.Spellbook:Knows("Riptide") end,
+		when = function() return InCombatLockdown() and friendlyFocus() end },
+	-- Gift eller sjukdom på dig eller någon i din grupp (ytterst till höger). Går inte att läsa i strid, så
+	-- spelet filtrerar självt på typ (includeDispelTypes); en grind per enhet på samma plats.
+	{ key = "poison", side = 2, caption = "POISON", color = { 0.3, 0.9, 0.3 },
+		icon = function() return ns.spellIcon(cleanser("Poison")) end,
+		spell = function() return cleanser("Poison") end,
+		gate = { units = GROUP_UNITS, filter = "HARMFUL", active = true,
+			candidates = function() return { includeDispelTypes = { Poison = true } } end },
+		usable = function() return cleanser("Poison") ~= nil end,
+		when = function() return true end },
+	{ key = "disease", side = 2, caption = "DISEASE", color = { 0.8, 0.6, 0.3 },
+		icon = function() return ns.spellIcon(cleanser("Disease")) end,
+		spell = function() return cleanser("Disease") end,
+		gate = { units = GROUP_UNITS, filter = "HARMFUL", active = true,
+			candidates = function() return { includeDispelTypes = { Disease = true } } end },
+		usable = function() return cleanser("Disease") ~= nil end,
+		when = function() return true end },
 }
 CA.ALERTS = ALERTS
 
 local plain = {}          -- [key] = vanlig ram: Stormstrike och förhandsvisningen
 local gates = {}          -- [key] = { gate, sig }
 local slots = {}          -- [key] = { x, y } för de varningar som är med
+frostActive = function() return slots.frost ~= nil end
 local gateError           -- klienten har inga grindar: försök inte igen
 local previewUntil = 0
 local dirty = true        -- bygg (om) grindarna vid nästa tillfälle utanför strid
@@ -148,18 +202,30 @@ end
 -- Vilka varningar är med, och var står de? Varje sida är en kolumn, centrerad i höjdled.
 local function layout()
 	local c = cfg()
-	local _, _, h, dist, y = dims()
-	local cols = { [-1] = {}, [1] = {} }
+	local _, w, h, dist, y = dims()
+	local active = {}
 	for _, def in ipairs(ALERTS) do
-		if c[def.key] ~= false and def.usable() and not (def.gate and gateError) then
+		if c[def.key] ~= false and def.usable() and not (def.gate and gateError) then active[def.key] = true end
+	end
+	-- En kolumn per sida (±1 närmast karaktären, ±2 utanför den). En varning som delar plats med en annan
+	-- som är med får ingen egen rad.
+	local cols = {}
+	for _, def in ipairs(ALERTS) do
+		if active[def.key] and not (def.share and active[def.share]) then
+			cols[def.side] = cols[def.side] or {}
 			table.insert(cols[def.side], def)
 		end
 	end
 	local out = {}
 	for side, list in pairs(cols) do
+		local sign, depth = side < 0 and -1 or 1, math.abs(side) - 1
 		for i, def in ipairs(list) do
-			out[def.key] = { x = side * dist, y = y + ((#list + 1) / 2 - i) * (h + GAP) }
+			out[def.key] = { x = sign * (dist + depth * (w + GAP)), y = y + ((#list + 1) / 2 - i) * (h + GAP) }
 		end
+	end
+	for _, def in ipairs(ALERTS) do
+		local s = active[def.key] and def.share and out[def.share]
+		if s then out[def.key] = { x = s.x, y = s.y } end
 	end
 	return out
 end
@@ -212,13 +278,17 @@ function CA:UpdateKeys()
 		end
 		local f, g = plain[def.key], gates[def.key]
 		if f and f.key then f.key:SetText(text) end
-		if g and g.gate.visual.key then g.gate.visual.key:SetText(text) end
+		for _, gate in ipairs(g and g.list or {}) do
+			if gate.visual.key then gate.visual.key:SetText(text) end
+		end
 	end
 end
 
 local function dropGate(key)
 	local g = gates[key]
-	if g then g.gate:Drop() end
+	if g then
+		for _, gate in ipairs(g.list) do gate:Drop() end
+	end
 	gates[key] = nil
 end
 
@@ -231,24 +301,33 @@ function CA:Setup()
 	local size, w, h = dims()
 	for _, def in ipairs(ALERTS) do
 		local s = def.gate and slots[def.key]
-		local ids = s and def.ids()
-		local sig = s and (table.concat(ids, ",") .. ":" .. size .. ":" .. s.x .. ":" .. s.y)
+		local ids = s and def.ids and def.ids() or nil
+		local sig = s and ((ids and table.concat(ids, ",") or "-") .. ":" .. size .. ":" .. s.x .. ":" .. s.y)
 		if gates[def.key] and gates[def.key].sig ~= sig then dropGate(def.key) end
 		if s and not gates[def.key] and not gateError then
-			local gate, err = AG.New({
-				unit = def.gate.unit, filter = def.gate.filter, ids = ids, active = def.gate.active,
-				width = w, height = h, strata = "LOW",
-				place = function(host) host:SetPoint("CENTER", UIParent, "CENTER", s.x, s.y) end,
-			})
-			if gate then
+			-- En grind per enhet (gift/sjukdom: du och gruppen), alla på samma plats
+			local list, failed = {}, nil
+			for _, unit in ipairs(def.gate.units or { def.gate.unit }) do
+				local gate, err = AG.New({
+					unit = unit, filter = def.gate.filter, ids = ids, active = def.gate.active,
+					candidates = def.gate.candidates and def.gate.candidates() or nil,
+					width = w, height = h, strata = "LOW",
+					place = function(host) host:SetPoint("CENTER", UIParent, "CENTER", s.x, s.y) end,
+				})
+				if not gate then failed = err break end
 				draw(gate.visual, def, size, w)
-				gates[def.key] = { gate = gate, sig = sig }
-			elseif err == "locked" then
-				dirty = true
-				return false
+				table.insert(list, gate)
+			end
+			if not failed then
+				gates[def.key] = { list = list, gate = list[1], sig = sig }
 			else
+				for _, gate in ipairs(list) do gate:Drop() end
+				if failed == "locked" then
+					dirty = true
+					return false
+				end
 				-- Klienten kan inte: grind-varningarna utgår (Stormstrike finns kvar) och platserna räknas om
-				gateError = err
+				gateError = failed
 				for key in pairs(gates) do dropGate(key) end
 				self:Place()
 				return false
@@ -511,10 +590,12 @@ function CA:Update()
 		local g = gates[def.key]
 		local f = plain[def.key]
 		local want = s ~= nil and c[def.key] ~= false and def.when(now) and true or false
-		if g then g.gate:SetShown(want and not preview) end
+		for _, gate in ipairs(g and g.list or {}) do gate:SetShown(want and not preview) end
 		if f then
 			-- Den vanliga ramen: förhandsvisningen, och varningar utan grind (Stormstrike)
-			local show = s ~= nil and (preview or (want and not def.gate))
+			-- I förhandsvisningen visas bara en av två varningar som delar plats
+			local doubled = def.share and slots[def.share] ~= nil
+			local show = s ~= nil and ((preview and not doubled) or (not preview and want and not def.gate))
 			if f:IsShown() ~= show then f:SetShown(show) end
 		end
 	end
@@ -543,6 +624,7 @@ end
 
 function CA:Frame(key) return plain[key] end
 function CA:Gate(key) return gates[key] and gates[key].gate or nil end
+function CA:Gates(key) return gates[key] and gates[key].list or {} end
 function CA:Slot(key) return slots[key] end
 function CA:Dirty() dirty = true; keysDirty = true end
 function CA:Reset()

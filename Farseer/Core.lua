@@ -530,6 +530,7 @@ ns.DEFAULTS = {
 			hidden = {},          -- [spell eller "trinket13"] = true: dölj ikonen
 			range = true,         -- räckvidd mot target (text + röda ikoner)
 			flameShock = true,    -- Flame Shock-timer på target
+			flameReal = true,     -- ...med den riktiga tiden från spelet (annars räknad från din cast)
 			riptide = true,       -- Riptide per mål
 			chainHealHint = true, -- "Chain Heal +25 %" när Riptide är ute
 			swing = true,         -- swing timer
@@ -550,6 +551,7 @@ ns.DEFAULTS = {
 			expireLongOnly = true,-- bara totems som varar minst en minut (inte Searing/Magma)
 			party = true,         -- vilka i gruppen saknar dina totembuffar (utanför strid)
 			manaDim = true,       -- tona ned totemknappar du inte har mana till
+			callAt = "player",    -- Totemic Call lägger totemen: "player" (vid dig), "cursor" (muspekaren), "aim" (sikte)
 		},
 		procs = {
 			maelstrom = true,     -- Maelstrom Weapon-stackar
@@ -607,7 +609,8 @@ ns.DEFAULTS = {
 		-- shieldSeen sätts när sköldens buff har lästs med ett känt ID.
 		-- received = buffar från andra (rad ovanför karaktären, mitt i rx/ry), receivedSound = ljud när en kommer.
 		-- keys = tangenten som castar spellen står på varningen.
-		charAlerts = { flame = true, stormstrike = true, shield = true, clearcast = true, size = 40, dist = 220, y = 0,
+		charAlerts = { flame = true, frost = true, stormstrike = true, shield = true, clearcast = true, riptide = true,
+			poison = true, disease = true, size = 40, dist = 220, y = 0,
 			received = true, receivedSound = true, rx = 0, ry = 260, keys = true },
 		-- Förråd: on = varna, noInstances = inte i instanser. Per förråd: [key] = på/av och [key .. "Min"] = gräns
 		-- (saknas de gäller standardvärdena i Modules/Supplies.lua).

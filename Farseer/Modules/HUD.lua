@@ -140,6 +140,125 @@ function HU:Build()
 	end)
 end
 
+---------------------------------------------------------------------------------------------------
+-- Flame Shocks riktiga tid: spelets container på target ritar din egen debuff som en stapel med tid kvar,
+-- även i strid. Den egna klockan (från din cast) vet inte om shocken missade eller blev resistad; när
+-- containern finns är den bara en svag skugga under spelets stapel.
+---------------------------------------------------------------------------------------------------
+local fsBox               -- nil = inte försökt, false = gick inte, annars { container, button, bar }
+
+local function flameIDs()
+	local set = {}
+	local known = ns.Spellbook:ID("Flame Shock")
+	if known then set[known] = true end
+	for _, id in ipairs((ns.SPELL_IDS and ns.SPELL_IDS["Flame Shock"]) or {}) do set[id] = true end
+	return set
+end
+
+local function initFlameButton(box, button)
+	local function place()
+		button:ClearAllPoints()
+		button:SetAllPoints(box.container)
+	end
+	-- Spelets knapp kan vara skyddad: då sätts platsen efter striden
+	if InCombatLockdown() and button.IsProtected and ns.get(button.IsProtected, button) == true then
+		ns.afterCombat("hud-flame-button", place)
+	else
+		place()
+	end
+	pcall(button.EnableMouse, button, false)
+	local bar = CreateFrame("StatusBar", nil, button)
+	bar:SetAllPoints(button)
+	bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+	bar:SetStatusBarColor(0.95, 0.4, 0.1)
+	bar.bg = bar:CreateTexture(nil, "BACKGROUND")
+	bar.bg:SetAllPoints()
+	bar.bg:SetColorTexture(0, 0, 0, 0.55)
+	-- Utan stapel är containern inget värd: då gäller den egna klockan som förut
+	if not pcall(button.SetDurationBar, button, bar) then
+		bar:Hide()
+		box.noBar = true
+		return
+	end
+	local label = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	label:SetPoint("LEFT", bar, "LEFT", 4, 0)
+	label:SetText("Flame Shock")
+	local left = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	left:SetPoint("RIGHT", bar, "RIGHT", -4, 0)
+	pcall(button.SetDurationText, button, left)
+	pcall(ns.Theme.SkinBar, bar)
+	box.button, box.bar = button, bar
+end
+
+function HU:SetupFlameBox()
+	if fsBox ~= nil then return fsBox end
+	if not frame or InCombatLockdown() or ns.AuraGate.AurasSecret() then return nil end
+	local h = cfg()
+	if not (h.flameShock and h.flameReal ~= false and ns.Spellbook:Knows("Flame Shock")) then return nil end
+	local box = {}
+	local ok, err = pcall(function()
+		local c = CreateFrame("AuraContainer", nil, frame, "CustomAuraContainerTemplate")
+		box.container = c
+		c:SetPoint("TOPLEFT", fsBar, "TOPLEFT", 0, 0)
+		c:SetSize(math.max(1, fsBar:GetWidth()), math.max(1, fsBar:GetHeight()))
+		c:SetFrameStrata(frame:GetFrameStrata())
+		c:SetFrameLevel(fsBar:GetFrameLevel() + 5)
+		c:SetUnit("target")
+		pcall(c.EnableMouse, c, false)
+		-- Din egen debuff på en fiende: där får spelet matcha på spell-ID
+		c:AddAuraSlot("flame", "HARMFUL|PLAYER", {
+			candidateFilters = { includeSpellIDs = flameIDs() },
+			initializeFrame = function(button)
+				local ok2, e2 = pcall(initFlameButton, box, button)
+				if not ok2 then
+					box.noBar = true
+					ns.report("Flame Shock container button: " .. tostring(e2))
+				end
+			end,
+		})
+	end)
+	if not ok then
+		if box.container then pcall(box.container.Hide, box.container) end
+		fsBox = false
+		HU.flameBoxError = tostring(err)
+		return false
+	end
+	fsBox = box
+	return box
+end
+
+-- Ritar spelet Flame Shock-stapeln?
+function HU:FlameBox()
+	return fsBox and fsBox.button and not fsBox.noBar and fsBox or nil
+end
+
+-- Storlek och synlighet följer HUD:ens layout och inställningen (utanför strid)
+function HU:StyleFlameBox()
+	local box = fsBox
+	if not box or InCombatLockdown() then return end
+	local h = cfg()
+	local on = h.flameShock and h.flameReal ~= false and not box.noBar
+	pcall(box.container.SetShown, box.container, on and true or false)
+	pcall(box.container.SetSize, box.container, math.max(1, fsBar:GetWidth()), math.max(1, fsBar:GetHeight()))
+end
+
+function HU:ResetFlameBox()
+	if InCombatLockdown() then return false end
+	if fsBox and fsBox.container then pcall(fsBox.container.Hide, fsBox.container) end
+	fsBox = nil
+	HU.flameBoxError = nil
+	return true
+end
+
+function HU:FlameBoxState()
+	local h = cfg()
+	if not h.flameShock or h.flameReal == false then return "off (timer runs from your own cast)" end
+	if fsBox == nil then return "not built" end
+	if fsBox == false then return "unavailable: " .. tostring(HU.flameBoxError) end
+	if fsBox.noBar then return "unavailable: no duration bar in this client" end
+	return fsBox.button and "active (the game draws the real time)" or "waiting for Flame Shock on a target"
+end
+
 function HU:Layout()
 	if not frame then return end
 	local c, h = ns.char.bars.hud, cfg()
@@ -165,6 +284,9 @@ function HU:Layout()
 	fsBar:SetSize(width, 12)
 	fsBar:ClearAllPoints()
 	fsBar:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, y)
+	-- Spelets Flame Shock-stapel ligger på samma plats
+	self:SetupFlameBox()
+	self:StyleFlameBox()
 	swingBar:SetSize(width, 8)
 	swingBar:ClearAllPoints()
 	swingBar:SetPoint("TOPLEFT", fsBar, "BOTTOMLEFT", 0, -3)
@@ -256,7 +378,14 @@ function HU:UpdateTimers()
 	end
 	if fs and fs > 0 then
 		fsBar:SetValue(fs / flame.dur)
-		fsBar.text:SetText("Flame Shock  " .. fmt(fs))
+		-- Ritar spelet den riktiga tiden är den egna klockan bara en svag skugga (syns ensam = shocken tog inte)
+		if self:FlameBox() and h.flameReal ~= false then
+			fsBar.text:SetText("")
+			fsBar:SetAlpha(0.3)
+		else
+			fsBar.text:SetText("Flame Shock  " .. fmt(fs))
+			fsBar:SetAlpha(1)
+		end
 		fsBar:Show()
 	else
 		if flame and now > flame.start + flame.dur then flame = nil end
@@ -444,6 +573,11 @@ function HU:OnShamanLogin()
 	ns.listen("SPELLS_CHANGED", function() HU:Layout() end)
 	ns.listen("BARS_LAYOUT", function() HU:Layout() end)
 	ns.listen("HUD_CHANGED", function() HU:Layout() end)
+	-- Containern byggs utanför strid: försök igen när striden är över
+	ns.listen("COMBAT_END", function()
+		HU:SetupFlameBox()
+		HU:StyleFlameBox()
+	end)
 	ns.every(1, "hud-cooldowns", function() HU:UpdateCooldowns() end)
 	self:Layout()
 end
