@@ -35,6 +35,7 @@ function RP:Lines()
 	add("== Client features ==")
 	local PC = ns.Procs
 	add("Aura container (Maelstrom): %s", PC and PC:MaelstromBoxState() or "?")
+	add("Aura container (Maelstrom around character): %s", PC and PC.MaelstromOverlayState and PC:MaelstromOverlayState() or "?")
 	add("Aura container (shield): %s", PC and PC.ShieldBoxState and PC:ShieldBoxState() or "?")
 	add("Aura container (Clearcasting / Flurry): %s / %s", PC and PC.ProcBoxState and PC:ProcBoxState("clearcast") or "?",
 		PC and PC.ProcBoxState and PC:ProcBoxState("flurry") or "?")

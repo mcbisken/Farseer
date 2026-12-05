@@ -45,6 +45,10 @@ local function column(p, x, header, rows, track)
 			w:SetWidth(400)
 			w:SetPoint("TOPLEFT", p, "TOPLEFT", x + 4, y - 2)
 			y = y - (r.height or 46)
+		elseif r.button then
+			w = UI.Button(p, r[1], r.width or 170, 22, r[2], r[3])
+			w:SetPoint("TOPLEFT", p, "TOPLEFT", x + 4, y - 2)
+			y = y - 30
 		elseif r.header then
 			w = UI.Label(p, r[1], "GameFontNormal")
 			w:SetPoint("TOPLEFT", p, "TOPLEFT", x, y - 8)
@@ -72,6 +76,7 @@ end
 tab("procs", "Procs", function(p, track)
 	local c = ns.char.procs
 	local bar = ns.char.bars.procs
+	local function overlayChanged() ns.Procs:MaelstromOverlayChanged() end
 	column(p, 4, "Procs box", {
 		{ "Show procs box", function() return bar.show end, function(v) bar.show = v; changed() end,
 			"The box above the HUD. Move it by unlocking (minimap icon, right-click)." },
@@ -105,6 +110,21 @@ tab("procs", "Procs", function(p, track)
 			"Countdown in the procs box while Mana Tide Totem or Rage of the Farseer is running." },
 		{ "...announce in party/raid chat", function() return c.announce end, function(v) c.announce = v end,
 			"Sends one line (\"Mana Tide Totem up (12 s)\") when you use them. Chat may be blocked in some instances." },
+		{ "Maelstrom around your character", header = true },
+		{ "Lightning arcs at 5 stacks", function() return c.mwOverlay ~= false end,
+			function(v) c.mwOverlay = v; overlayChanged() end,
+			"A lightning arc on each side of your character while Maelstrom Weapon is at 5 stacks. Drawn by the game "
+				.. "itself, so it also shows in combat. Pulses when \"Flash procs\" is on." },
+		{ "Size", stepper = true, min = 100, max = 320, step = 20,
+			function() return c.mwOverlaySize or 200 end, function(v) c.mwOverlaySize = v; overlayChanged() end },
+		{ "Distance from the middle", stepper = true, min = 60, max = 300, step = 10,
+			function() return c.mwOverlayDist or 130 end, function(v) c.mwOverlayDist = v; overlayChanged() end },
+		{ "Up / down", stepper = true, min = -200, max = 200, step = 10,
+			function() return c.mwOverlayY or 0 end, function(v) c.mwOverlayY = v; overlayChanged() end },
+		{ "Show for 3 seconds", button = true, function() ns.Procs:PreviewMaelstromOverlay(3) end,
+			"Shows the arcs where they will appear." },
+		{ "A changed size or place shows right away here; in combat the real arcs follow once the fight is over.",
+			label = true, height = 34 },
 	}, track)
 end)
 

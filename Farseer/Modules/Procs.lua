@@ -175,14 +175,14 @@ end
 
 -- Blinkning som alltid går: ritas bara när ramen har något att visa (en statusbar som fylls vid 5 är tom
 -- under 5), så vi behöver inte läsa stackarna (secret i strid). Startas om när ramen visas igen.
-local function addPulse(region)
+local function addPulse(region, low, dur)
 	local ok, ag = pcall(region.CreateAnimationGroup, region)
 	if not ok or type(ag) ~= "table" then return nil end
 	ag:SetLooping("BOUNCE")
 	local a = ag:CreateAnimation("Alpha")
 	a:SetFromAlpha(1)
-	a:SetToAlpha(0.2)
-	a:SetDuration(0.4)
+	a:SetToAlpha(low or 0.2)
+	a:SetDuration(dur or 0.4)
 	ag.region = region
 	function ag:Set(on)
 		self.on = on and true or false
@@ -690,6 +690,244 @@ function PC:StyleMaelstromBox()
 		if box.bar then pcall(box.bar.SetHeight, box.bar, barHeight(size)) end
 		if box.badge then pcall(placeBadge, box, size) end
 	end
+end
+
+---------------------------------------------------------------------------------------------------
+-- Maelstrom runt karaktären (som ShamanAlerts gör): en blixtbåge på var sida om karaktären vid 5 stackar.
+-- I strid är stackarna secret, så spelet avgör själv: en egen aura-container över hela skärmen har en
+-- knapp per sida, och på varje knapp skriver spelet stackarna i en osynlig stapel. Bilden hänger i
+-- stapelns fyllda ände och ett urklipp visar den först när stapeln är full; under 5 står den utanför
+-- urklippet. Allt på spelets knapp sätts i initieraren, så ändrade mått bygger om containern (utanför
+-- strid). Har klienten ingen container ritas bågarna av vanliga ramar när stackarna går att läsa.
+---------------------------------------------------------------------------------------------------
+local MW_OVERLAY = "Interface\\AddOns\\Farseer\\Media\\MWOverlay"
+local OV_GAP = 8          -- marginal så att inget sticker in i urklippet under tröskeln
+local OV_HOST = "DisableUntrustedLayoutScriptsTemplate"   -- ramar som spelets aura-knappar hänger på
+local OV_SIDES = { -1, 1 }
+local mwOverlay           -- nil = inte byggd, false = gick inte, annars { container, hosts, pulses, sig }
+local ovPlain             -- vanliga ramar: förhandsvisning och reserv utan container
+local ovPreviewUntil = 0
+
+local function overlayOn()
+	return cfg().mwOverlay ~= false and ns.Spellbook:Knows("Maelstrom Weapon")
+end
+
+local function within(v, lo, hi, default)
+	v = tonumber(v) or default
+	return math.max(lo, math.min(hi, v))
+end
+
+-- Mått: bredd, höjd (bilden är dubbelt så hög som bred), avstånd från skärmens mitt, höjdled
+local function overlayDims()
+	local c = cfg()
+	local h = within(c.mwOverlaySize, 80, 400, 200)
+	return math.floor(h / 2), h, within(c.mwOverlayDist, 40, 500, 130), within(c.mwOverlayY, -300, 300, 0)
+end
+PC.MaelstromOverlayDims = overlayDims
+
+-- Vänstra bågen buktar bort från karaktären; den högra är spegelvänd
+local function paintOverlay(tex, side)
+	tex:SetTexture(MW_OVERLAY)
+	pcall(tex.SetBlendMode, tex, "BLEND")
+	if side > 0 then tex:SetTexCoord(1, 0, 0, 1) else tex:SetTexCoord(0, 1, 0, 1) end
+end
+
+local function overlayHost(side, w, h, dist, y)
+	local ok, host = pcall(CreateFrame, "Frame", nil, UIParent, OV_HOST)
+	if not ok or not host then host = CreateFrame("Frame", nil, UIParent) end
+	noMouse(host)
+	host:SetSize(w, h)
+	host:SetPoint("CENTER", UIParent, "CENTER", side * dist, y)
+	return host
+end
+
+local function initOverlayButton(ov, button, host, side, w, h)
+	local max = ns.MAELSTROM_MAX or 5
+	button:ClearAllPoints()
+	button:SetAllPoints(host)
+	noMouse(button)
+	local clip = CreateFrame("Frame", nil, button)
+	clip:SetAllPoints(button)
+	clip:SetClipsChildren(true)
+	-- Osynlig stapel vars fyllning växer ett steg (bildens bredd + marginal) per stack; dess högra ände
+	-- ligger i urklippets högra kant, så fyllningens ände når dit först vid max
+	local bar = CreateFrame("StatusBar", nil, clip)
+	bar:SetSize((w + OV_GAP) * max, h)
+	bar:SetPoint("RIGHT", clip, "RIGHT", 0, 0)
+	bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+	bar:SetStatusBarColor(0, 0, 0, 0)
+	bar:SetMinMaxValues(0, max)
+	bar:SetValue(0)
+	local tex = bar:CreateTexture(nil, "OVERLAY")
+	tex:SetSize(w, h)
+	local fill = bar:GetStatusBarTexture()
+	tex:SetPoint("RIGHT", type(fill) == "table" and fill or bar, "RIGHT", 0, 0)
+	paintOverlay(tex, side)
+	if not pcall(button.SetApplicationBar, button, bar, { maxApplications = max, interpolation = immediate() }) then
+		button:SetApplicationBar(bar, { maxApplications = max })
+	end
+	local pulse = addPulse(tex, 0.5, 0.5)
+	if pulse then
+		pulse:Set(flashOn())
+		table.insert(ov.pulses, pulse)
+	end
+	ov.buttons = (ov.buttons or 0) + 1
+end
+
+local function dropOverlay()
+	local ov = mwOverlay
+	mwOverlay = nil
+	PC.mwOverlayError = nil
+	if type(ov) ~= "table" then return end
+	if ov.container then
+		pcall(ov.container.SetEnabled, ov.container, false)
+		pcall(ov.container.Hide, ov.container)
+	end
+	for _, host in ipairs(ov.hosts) do pcall(host.Hide, host) end
+end
+
+-- Bygg (eller bygg om efter ändrade mått). Returnerar overlayen, false om klienten inte har containern,
+-- eller nil (avstängd, eller vänta: strid/låsta auror).
+function PC:SetupMaelstromOverlay()
+	if InCombatLockdown() then return mwOverlay or nil end
+	local want = overlayOn()
+	local w, h, dist, y = overlayDims()
+	local sig = table.concat({ w, h, dist, y }, ":")
+	if type(mwOverlay) == "table" and (not want or mwOverlay.sig ~= sig) then dropOverlay() end
+	if not want then return nil end
+	if type(mwOverlay) == "table" then
+		for _, p in ipairs(mwOverlay.pulses) do pcall(p.Set, p, flashOn()) end
+		return mwOverlay
+	end
+	if mwOverlay == false then return false end
+	if aurasSecret() then return nil end
+	local ov = { hosts = {}, pulses = {}, sig = sig }
+	local ok, err = pcall(function()
+		local c = CreateFrame("AuraContainer", nil, UIParent, "CustomAuraContainerTemplate")
+		ov.container = c
+		c:SetAllPoints(UIParent)
+		pcall(c.SetFrameStrata, c, "LOW")
+		c:SetUnit("player")
+		noMouse(c)
+		for _, side in ipairs(OV_SIDES) do
+			local host = overlayHost(side, w, h, dist, y)
+			table.insert(ov.hosts, host)
+			local ids = {}
+			for _, id in ipairs(ns.MAELSTROM_BUFF or {}) do ids[id] = true end
+			c:AddAuraSlot(side < 0 and "mwLeft" or "mwRight", "HELPFUL", {
+				candidateFilters = { includeSpellIDs = ids },
+				initializeFrame = function(button)
+					local ok2, e2 = pcall(initOverlayButton, ov, button, host, side, w, h)
+					if not ok2 then ns.report("Maelstrom overlay button: " .. tostring(e2)) end
+				end,
+			})
+		end
+		pcall(c.SetEnabled, c, true)
+		c:Show()
+		pcall(c.UpdateAllAuras, c)
+	end)
+	if not ok then
+		mwOverlay = ov
+		dropOverlay()
+		mwOverlay = false
+		PC.mwOverlayError = tostring(err)
+		return false
+	end
+	mwOverlay = ov
+	return ov
+end
+
+-- Släng overlayen (tester och efter fel): byggs om nästa gång utanför strid
+function PC:ResetMaelstromOverlay()
+	if InCombatLockdown() then return false end
+	dropOverlay()
+	return true
+end
+
+function PC:MaelstromOverlay() return type(mwOverlay) == "table" and mwOverlay or nil end
+function PC:MaelstromOverlayState()
+	if cfg().mwOverlay == false then return "off" end
+	if mwOverlay == nil then return "not built" end
+	if mwOverlay == false then return "unavailable: " .. tostring(PC.mwOverlayError) .. " (shown when stacks are readable)" end
+	if (mwOverlay.buttons or 0) == 0 then return "waiting for the buff" end
+	return "active (drawn by the game)"
+end
+
+-- Vanliga ramar på samma platser: förhandsvisning från inställningarna och reserv utan container
+local function plainOverlay()
+	if ovPlain then return ovPlain end
+	local f = CreateFrame("Frame", "FarseerMaelstromOverlay", UIParent)
+	f:SetSize(1, 1)
+	f:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+	pcall(f.SetFrameStrata, f, "LOW")
+	noMouse(f)
+	f.tex, f.pulses = {}, {}
+	for i, side in ipairs(OV_SIDES) do
+		local t = f:CreateTexture(nil, "OVERLAY")
+		paintOverlay(t, side)
+		f.tex[i] = t
+		f.pulses[i] = addPulse(t, 0.5, 0.5)
+	end
+	f:Hide()
+	ovPlain = f
+	return f
+end
+
+local function showPlain(show)
+	if not show then
+		if ovPlain and ovPlain:IsShown() then ovPlain:Hide() end
+		return
+	end
+	local f = plainOverlay()
+	local w, h, dist, y = overlayDims()
+	for i, side in ipairs(OV_SIDES) do
+		local t = f.tex[i]
+		t:SetSize(w, h)
+		t:ClearAllPoints()
+		t:SetPoint("CENTER", UIParent, "CENTER", side * dist, y)
+		if f.pulses[i] then f.pulses[i]:Set(flashOn()) end
+	end
+	if not f:IsShown() then f:Show() end
+end
+
+-- Reserven: utan container tänds bågarna när stackarna går att läsa och är 5 (utanför strid)
+function PC:UpdateOverlayFallback()
+	if GetTime() < ovPreviewUntil then return end
+	if not overlayOn() or type(mwOverlay) == "table" then showPlain(false) return end
+	if mwOverlay == nil and not ovPlain then return end   -- containern är på väg: inget att släcka
+	local n = self:Maelstrom()
+	showPlain(mwOverlay == false and n ~= nil and n >= (ns.MAELSTROM_MAX or 5))
+end
+
+-- Visa bågarna en stund (inställningarna): så syns storlek och plats utan 5 stackar
+function PC:PreviewMaelstromOverlay(seconds)
+	seconds = seconds or 3
+	ovPreviewUntil = GetTime() + seconds
+	showPlain(true)
+	C_Timer.After(seconds + 0.05, function()
+		if GetTime() < ovPreviewUntil then return end
+		showPlain(false)
+		PC:UpdateOverlayFallback()
+	end)
+end
+function PC:MaelstromOverlayPreview() return ovPlain and ovPlain:IsShown() and ovPlain or nil end
+
+-- Inställningarna ändrades: visa bågarna direkt, bygg om spelets container när klickandet lugnat sig
+-- (varje ombyggnad lämnar en avstängd container efter sig) och striden är över
+local ovToken = 0
+function PC:MaelstromOverlayChanged()
+	if overlayOn() then
+		self:PreviewMaelstromOverlay(3)
+	else
+		ovPreviewUntil = 0
+		showPlain(false)
+	end
+	ovToken = ovToken + 1
+	local token = ovToken
+	C_Timer.After(1, function()
+		if token ~= ovToken then return end
+		ns.afterCombat("mw-overlay", function() PC:SetupMaelstromOverlay() end)
+	end)
 end
 
 function PC:UpdateMaelstrom()
@@ -1965,9 +2203,18 @@ function PC:SetShown(show)
 	self:Layout()
 end
 
+-- Mallen CustomAuraContainerTemplate ligger i Blizzards addon: ladda det om det inte redan är laddat
+local function loadContainerAddon()
+	if InCombatLockdown() or not (C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.LoadAddOn) then return end
+	if ns.get(C_AddOns.IsAddOnLoaded, "Blizzard_AuraContainer") then return end
+	pcall(C_AddOns.LoadAddOn, "Blizzard_AuraContainer")
+end
+
 -- Spelets aura-containrar: byggs (en gång) och får storlek/synlighet. Bara utanför strid och när aurorna
 -- går att läsa; varje del kontrollerar det själv.
 function PC:SetupBoxes()
+	loadContainerAddon()
+	self:SetupMaelstromOverlay()
 	self:SetupMaelstromBox()
 	self:StyleMaelstromBox()
 	self:SetupShieldBox()
@@ -2053,5 +2300,7 @@ function PC:OnShamanLogin()
 	ns.listen("TOTEMS_CHANGED", function() PC:OnTotemsChanged() end)
 	ns.listen("SPELLS_CHANGED", function() PC:Refresh() end)
 	ns.every(0.5, "procs-mana", function() PC:CheckMana() end)
+	-- Egen takt: bågarna runt karaktären ska följa stackarna även när procs-rutan är gömd
+	ns.every(0.5, "procs-mw-overlay", function() PC:UpdateOverlayFallback() end)
 	ns.every(0.5, "procs-water-breathing", function() PC:CheckWaterBreathing() end)
 end

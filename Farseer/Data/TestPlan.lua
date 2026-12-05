@@ -10,6 +10,8 @@ ns.TEST_PLAN = {
 		how = "Situation, totem, reminder and procs buttons have thin black borders, no old Blizzard frame behind." },
 	{ id = "maelstrom", title = "Maelstrom stacks and flash",
 		how = "Get Maelstrom once out of combat. In combat the number counts up and the icon flashes gold at 5." },
+	{ id = "mwoverlay", title = "Maelstrom arcs around the character",
+		how = "In combat, reach 5 Maelstrom stacks: a lightning arc appears on each side of your character and goes away when you spend them. Nothing shows at 1-4." },
 	{ id = "shield", title = "Shield charges flash red",
 		how = "Cast your shield, let it get hit down to 1 charge (also in combat): the icon flashes red." },
 	{ id = "combatcall", title = "Call of the Elements with any set in combat",
