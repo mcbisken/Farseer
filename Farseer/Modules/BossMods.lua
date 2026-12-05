@@ -149,10 +149,32 @@ function BM:StartBar(id, text, seconds, spellID)
 	self:Schedule(id, seconds)
 end
 
+-- Totems som en bossmod-timer just nu ber om: knappen ska glöda medan varningen gäller (rådgivaren
+-- läser listan). Gäller från varningen till en stund efter att förmågan kommit, eller tills totemet står.
+local GLOW_AFTER = 3
+local wanted = {}        -- [totem] = { till, reason }
+
+function BM:Wanted()
+	local out = {}
+	local c = cfg()
+	if not (c and c.bossmods) then return out end
+	local now = GetTime()
+	for totem, w in pairs(wanted) do
+		if now >= w.till then
+			wanted[totem] = nil
+		else
+			out[totem] = w.reason
+		end
+	end
+	return out
+end
+
 function BM:Fire(rule, text, left)
 	local c = cfg()
 	if not (c and c.bossmods) or not ns.Spellbook:Knows(rule.totem) then return end
 	if ns.Totems and ns.Totems.Active and ns.Totems:Active(rule.totem) then return end   -- redan nere
+	wanted[rule.totem] = { till = GetTime() + left + GLOW_AFTER,
+		reason = string.format("%s in %d s (boss timer)", tostring(text), math.floor(left + 0.5)) }
 	ns.Alert:Flash("boss-" .. rule.totem, rule.totem, string.format("%s IN %ds", rule.label, math.floor(left + 0.5)),
 		tostring(text) .. " — drop " .. rule.totem .. ".", rule.color, 3, "critical")
 end
@@ -208,6 +230,7 @@ end
 function BM:ClearAll()
 	wipe(bars)
 	wipe(meta)
+	wipe(wanted)
 end
 
 function BM:Pending(id) return bars[id] end

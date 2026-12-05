@@ -558,6 +558,8 @@ ns.DEFAULTS = {
 		procs = {
 			maelstrom = true,     -- Maelstrom Weapon-stackar
 			maelstromSound = true,-- ljud vid 5 stackar
+			-- Ljud som spelet spelar självt (även i strid): skölden faller av, Clearcasting, ny Maelstrom-stack
+			soundShield = true, soundClearcast = false, soundMaelstrom = false,
 			mwOverlay = true,     -- blixtbågar runt karaktären vid 5 stackar
 			mwOverlaySize = 200,  -- ...bågarnas höjd
 			mwOverlayDist = 130,  -- ...avstånd från skärmens mitt

@@ -199,6 +199,7 @@ test("v27: förrådsvarning", function()
 	local saved = ns.copy(s)
 	for k in pairs(s) do s[k] = nil end
 	s.on, s.noInstances = true, true
+	s.totems, s.hearth = false, false   -- v2.12: totemföremål och Hearthstone testas i tests_v31
 	local oldLevel, oldCounts, oldDur, oldInst = MOCK.level, MOCK.itemCounts, MOCK.durability, MOCK.instanceType
 	local oldMode = ns.db.alert.mode
 	ns.db.alert.mode = "always"

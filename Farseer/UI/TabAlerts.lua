@@ -117,6 +117,18 @@ tab("procs", "Procs", function(p, track)
 			"Countdown in the procs box while Mana Tide Totem or Rage of the Farseer is running." },
 		{ "...announce in party/raid chat", function() return c.announce end, function(v) c.announce = v end,
 			"Sends one line (\"Mana Tide Totem up (12 s)\") when you use them. Chat may be blocked in some instances." },
+		{ "Sounds the game plays (also in combat)", header = true },
+		{ "Shield falls off", function() return c.soundShield ~= false end,
+			function(v) c.soundShield = v; ns.AuraSounds:Changed(); if v then ns.AuraSounds:Play(ns.AuraSounds.SOUNDS[1]) end end,
+			"A falling tone when Lightning Shield or Water Shield leaves you: used up, expired or removed. Also heard when you swap one shield for the other." },
+		{ "Clearcasting procs", function() return c.soundClearcast == true end,
+			function(v) c.soundClearcast = v; ns.AuraSounds:Changed(); if v then ns.AuraSounds:Play(ns.AuraSounds.SOUNDS[2]) end end,
+			"A short bright ping when Clearcasting (Elemental Focus) appears." },
+		{ "Every Maelstrom Weapon stack", function() return c.soundMaelstrom == true end,
+			function(v) c.soundMaelstrom = v; ns.AuraSounds:Changed(); if v then ns.AuraSounds:Play(ns.AuraSounds.SOUNDS[3]) end end,
+			"A soft tick for each new stack. The sound at 5 stacks is the separate setting on the left." },
+		{ "The game plays these itself when the buff changes, so they also work in combat where addons can't see your buffs. "
+			.. "Ticking a box plays the sound once.", label = true, height = 46 },
 	}, track)
 end)
 
@@ -212,10 +224,13 @@ tab("supplies", "Supplies", function(p, track)
 	}
 	for _, def in ipairs(SU.SUPPLIES) do
 		local name = type(def.name) == "function" and def.name() or def.name
-		table.insert(rows, { name, function() return SU:Enabled(def) end, function(v) s[def.key] = v; changed() end })
-		table.insert(rows, { def.percent and "Warn below (%)" or "Warn below", stepper = true,
-			min = def.percent and 10 or 1, max = def.percent and 90 or 40, step = def.percent and 5 or 1,
-			function() return SU:Limit(def) end, function(v) s[def.key .. "Min"] = v; changed() end })
+		table.insert(rows, { name, function() return SU:Enabled(def) end, function(v) s[def.key] = v; changed() end, def.tip })
+		-- Det som bara finns eller saknas (totemföremål, Hearthstone) har ingen gräns
+		if not def.flag then
+			table.insert(rows, { def.percent and "Warn below (%)" or "Warn below", stepper = true,
+				min = def.percent and 10 or 1, max = def.percent and 90 or 40, step = def.percent and 5 or 1,
+				function() return SU:Limit(def) end, function(v) s[def.key .. "Min"] = v; changed() end })
+		end
 	end
 	table.insert(rows, { "Not inside dungeons and raids", function() return s.noInstances ~= false end,
 		function(v) s.noInstances = v; changed() end, "Wait with the warning until you are outside again." })
@@ -223,7 +238,8 @@ tab("supplies", "Supplies", function(p, track)
 	column(p, 470, "Right now", {
 		{ function() return SU:Summary() end, label = true, height = 40 },
 		{ "Water and mana potions only count the kinds that suit your level. Weapon stones or oil follow your spec. "
-			.. "Ankh is watched once you know Reincarnation. Nothing is warned about below level 10.", label = true, height = 60 },
+			.. "Ankh is watched once you know Reincarnation. Totem items are the Earth, Fire, Water and Air Totem you need "
+			.. "to drop totems of that element. Nothing is warned about below level 10.", label = true, height = 74 },
 		{ "Also: /farseer supplies", label = true, height = 20 },
 	}, track)
 end)

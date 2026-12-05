@@ -44,6 +44,7 @@ function RP:Lines()
 	add("Buffs from others: %s", ns.CharAlerts and ns.CharAlerts.ReceivedState and ns.CharAlerts:ReceivedState() or "?")
 	add("Flame Shock timer: %s", ns.HUD and ns.HUD.FlameBoxState and ns.HUD:FlameBoxState() or "?")
 	add("Enemies near you: %s", ns.Enemies and ns.Enemies.State and ns.Enemies:State() or "?")
+	add("Aura sounds: %s", ns.AuraSounds and ns.AuraSounds.State and ns.AuraSounds:State() or "?")
 	add("Aura container (shield): %s", PC and PC.ShieldBoxState and PC:ShieldBoxState() or "?")
 	add("Aura container (Clearcasting / Flurry): %s / %s", PC and PC.ProcBoxState and PC:ProcBoxState("clearcast") or "?",
 		PC and PC.ProcBoxState and PC:ProcBoxState("flurry") or "?")

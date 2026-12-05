@@ -139,7 +139,7 @@ function KM:Build()
 	panel.info:SetPoint("TOP", panel.title, "BOTTOM", 0, -5)
 	panel.hint = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	panel.hint:SetPoint("TOP", panel.info, "BOTTOM", 0, -4)
-	panel.hint:SetText("Press a key to bind  ·  Delete clears  ·  Escape: done")
+	panel.hint:SetText("Press a key, a side mouse button or roll the wheel to bind  ·  Delete clears  ·  Escape: done")
 	panel:EnableKeyboard(true)
 	pcall(panel.SetPropagateKeyboardInput, panel, false)
 	panel:SetScript("OnKeyDown", function(_, key) KM:OnKey(key) end)
@@ -155,8 +155,42 @@ function KM:Build()
 		marker:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 2 })
 		marker:SetBackdropBorderColor(0.25, 0.75, 1, 1)
 	end
+	-- Markeringen ligger över knappen och tar musen: sidoknappar, mittenknapp och hjul binds, och ett
+	-- vanligt klick castar inte knappen medan läget är på
+	marker:EnableMouse(true)
+	pcall(marker.EnableMouseWheel, marker, true)
+	marker:SetScript("OnMouseDown", function(_, button) KM:OnMouse(button) end)
+	marker:SetScript("OnMouseWheel", function(_, delta) KM:OnWheel(delta) end)
 	marker:Hide()
 	panel:Hide()
+end
+
+-- Musknapp -> bindningens namn. Vänster och höger går inte att binda (de styr kameran och markerar).
+function KM:MouseKey(button)
+	if type(button) ~= "string" then return nil end
+	if button == "MiddleButton" then return "BUTTON3" end
+	local n = tonumber(button:match("^Button(%d+)$"))
+	if n and n >= 4 then return "BUTTON" .. n end
+	return nil
+end
+
+function KM:OnMouse(button)
+	local b = hovered or self:Hovered()
+	if not b then return end
+	local key = self:MouseKey(button)
+	if not key then
+		panel.info:SetText("|cffff8040Left and right click can't be bound.|r Use a side button, the wheel or a key.")
+		return
+	end
+	self:Bind(b, self:FullKey(key))
+	panel.info:SetText(label(b))
+end
+
+function KM:OnWheel(delta)
+	local b = hovered or self:Hovered()
+	if not b or type(delta) ~= "number" or delta == 0 then return end
+	self:Bind(b, self:FullKey(delta > 0 and "MOUSEWHEELUP" or "MOUSEWHEELDOWN"))
+	panel.info:SetText(label(b))
 end
 
 function KM:Track()

@@ -1,5 +1,6 @@
 -- Förråd: säger till när något du brukar köpa börjar ta slut (som ShamanAlerts gör): vatten, Ankh,
--- manapotions, vapenstenar/olja och hållbarhet. Räknas utanför strid. En varning kommer när något
+-- manapotions, vapenstenar/olja och hållbarhet, plus det som inte får saknas: totemföremålen och
+-- Hearthstone, och (valfritt) lediga platser i väskorna. Räknas utanför strid. En varning kommer när något
 -- går under sin gräns, och igen när du kommer till en stad eller öppnar en handlare medan det fortfarande
 -- är lågt. Drycker och potions räknas bara om de passar din level.
 
@@ -107,6 +108,27 @@ local function countKind(kind, list, span)
 	return total
 end
 
+local TOTEM_ITEMS = {
+	{ el = "EARTH", item = 5175, name = "Earth Totem" },
+	{ el = "FIRE", item = 5176, name = "Fire Totem" },
+	{ el = "WATER", item = 5177, name = "Water Totem" },
+	{ el = "AIR", item = 5178, name = "Air Totem" },
+}
+local HEARTHSTONE = 6948
+SU.TOTEM_ITEMS = TOTEM_ITEMS
+
+-- Lediga platser i vanliga väskor (inte örtväskor och liknande); nil = går inte att läsa
+local function freeSlots()
+	local get = (C_Container and C_Container.GetContainerNumFreeSlots) or GetContainerNumFreeSlots
+	if not get then return nil end
+	local total = 0
+	for bag = 0, (tonumber(NUM_BAG_SLOTS) or 4) do
+		local ok, free, family = ns.getAll(get, bag)
+		if ok and type(free) == "number" and (family == nil or family == 0) then total = total + free end
+	end
+	return total
+end
+
 local function wantsStones()
 	local spec = ns.char.bisSpec or (ns.Spec and ns.Spec.Detect and ns.Spec:Detect())
 	return spec == "enhancement" and "melee" or "caster"
@@ -134,8 +156,42 @@ local SUPPLIES = {
 			local d = ns.Leveling and ns.Leveling.LowestDurability and ns.Leveling:LowestDurability()
 			return d and math.floor(d) or nil
 		end },
+	-- Totemföremålen (Earth/Fire/Water/Air Totem): utan dem går elementets totems inte att lägga. Bevakas
+	-- för de element du kan ett totem i. flag = finns/saknas, ingen gräns.
+	{ key = "totems", name = "Totem items", on = true, flag = true,
+		usable = function() return next(SU:TotemItems()) ~= nil end,
+		check = function()
+			local missing = {}
+			for _, t in ipairs(TOTEM_ITEMS) do
+				if SU:TotemItems()[t.el] then
+					local n = itemCount(t.item)
+					if n == nil then return nil end
+					if n == 0 then table.insert(missing, t.name) end
+				end
+			end
+			if #missing == 0 then return false, "Totem items ok" end
+			return true, table.concat(missing, ", ") .. " missing"
+		end },
+	{ key = "hearth", name = "Hearthstone", on = true, flag = true,
+		check = function()
+			local n = itemCount(HEARTHSTONE)
+			if n == nil then return nil end
+			if n > 0 then return false, "Hearthstone ok" end
+			return true, "Hearthstone missing"
+		end },
+	{ key = "bags", name = "Bag space", default = 4, on = false, suffix = "free",
+		value = function() return freeSlots() end },
 }
 SU.SUPPLIES = SUPPLIES
+
+-- Elementen du kan lägga totems i: { EARTH = true, ... }
+function SU:TotemItems()
+	local els = {}
+	for name, info in pairs(ns.TOTEMS or {}) do
+		if info.el and not els[info.el] and ns.Spellbook:Knows(name) then els[info.el] = true end
+	end
+	return els
+end
 
 local function nameOf(def) return type(def.name) == "function" and def.name() or def.name end
 
@@ -155,12 +211,27 @@ function SU:Status()
 	local out = {}
 	for _, def in ipairs(SUPPLIES) do
 		if self:Enabled(def) and (not def.usable or def.usable()) then
-			local v = def.value()
-			local limit = self:Limit(def)
 			local name = nameOf(def)
-			table.insert(out, { def = def, name = name, value = v, limit = limit,
-				low = v ~= nil and v < limit,
-				text = v == nil and (name .. " ?") or (def.percent and string.format("%s %d %%", name, v) or string.format("%s %d", name, v)) })
+			if def.flag then
+				-- Finns/saknas: check() ger (saknas?, text), nil = går inte att läsa
+				local low, text = def.check()
+				table.insert(out, { def = def, name = name, value = low ~= nil and (low and 0 or 1) or nil, limit = 1,
+					low = low == true, text = low == nil and (name .. " ?") or text })
+			else
+				local v = def.value()
+				local limit = self:Limit(def)
+				local text
+				if v == nil then
+					text = name .. " ?"
+				elseif def.percent then
+					text = string.format("%s %d %%", name, v)
+				elseif def.suffix then
+					text = string.format("%s %d %s", name, v, def.suffix)
+				else
+					text = string.format("%s %d", name, v)
+				end
+				table.insert(out, { def = def, name = name, value = v, limit = limit, low = v ~= nil and v < limit, text = text })
+			end
 		end
 	end
 	return out
