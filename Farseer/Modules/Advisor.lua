@@ -174,6 +174,29 @@ end
 ---------------------------------------------------------------------------------------------------
 -- Utvärdering
 ---------------------------------------------------------------------------------------------------
+-- Två eller fler av Call-setets totems är nere (som Max Shaman Suite föreslår): ett tryck på Call lägger
+-- hela setet igen. Räknar element där ingenting står; ett annat totem i samma element (Tremor i stället
+-- för Strength of Earth) är ett val, inte en lucka. Ger { call, sit, down = {totemnamn} } eller nil.
+function AD:CallDown()
+	local call = ns.Bars:CallSpell()
+	local idx = call and ns.Bars:LoadedIndex()
+	local sit = idx and ns.Bars:Situation(idx)
+	if not sit then return nil end
+	local down, seen = {}, {}
+	for _, totem in ipairs(ns.Bars:KnownTotems(sit)) do
+		local el = ns.Spellbook:TotemElement(totem)
+		local slot = el and ns.SLOT[el]
+		if slot and not seen[slot] then
+			seen[slot] = true
+			if not ns.Totems:SlotStanding(slot) then table.insert(down, totem) end
+		end
+	end
+	if #down < 2 then return nil end
+	return { call = call, sit = sit, down = down }
+end
+local callDownSince      -- när luckorna först sågs (en kort väntan: du kanske håller på att lägga dem)
+local CALL_DOWN_WAIT = 2
+
 function AD:Evaluate()
 	local cfg = ns.char.advisor
 	if not cfg.enabled or not ns.isShaman then
@@ -294,6 +317,17 @@ function AD:Evaluate()
 		local rec = ns.Bars:LoadedIndex() or 1
 		noTotems = ns.Bars:Situation(rec)
 	end
+	-- 6. Två eller fler av Call-setets totems nere (alla nere = "DROP TOTEMS!" ovan)
+	local callDown
+	if cfg.callMissing ~= false and not soloQuiet and not noTotems and combatStart and now - combatStart > 8 then
+		callDown = self:CallDown()
+	end
+	if callDown then
+		callDownSince = callDownSince or now
+		if now - callDownSince < CALL_DOWN_WAIT then callDown = nil end
+	else
+		callDownSince = nil
+	end
 
 	-- Visa varning
 	if cantAct then
@@ -308,6 +342,11 @@ function AD:Evaluate()
 	elseif noTotems then
 		ns.Alert:Show("nototems", noTotems.totems and noTotems.totems[1], "DROP TOTEMS!",
 			"No totems down — right-click \"" .. noTotems.name .. "\" for the full set.", { 0.4, 0.8, 1 })
+	elseif callDown then
+		local names = {}
+		for _, t in ipairs(callDown.down) do table.insert(names, (t:gsub(" Totem$", ""))) end
+		ns.Alert:Show("calldown", callDown.call, "CALL: " .. #callDown.down .. " TOTEMS DOWN",
+			table.concat(names, ", ") .. " — right-click \"" .. callDown.sit.name .. "\" to drop the set again.", { 0.4, 0.8, 1 })
 	else
 		ns.Alert:Hide()
 	end

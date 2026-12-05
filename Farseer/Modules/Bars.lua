@@ -592,6 +592,23 @@ end
 -- Mana: tona knappar blå när du inte har råd med totemet (vanliga texturer, fungerar i strid)
 ---------------------------------------------------------------------------------------------------
 -- true = råd, false = för lite mana, nil = okänt (secret eller API saknas)
+-- Spellens manakostnad (läsbar även i strid), eller nil
+function BA:ManaCost(spell)
+	if not spell or spell == "" or not (C_Spell and C_Spell.GetSpellPowerCost) then return nil end
+	local costs = ns.get(C_Spell.GetSpellPowerCost, ns.Spellbook:ID(spell) or ns.L(spell))
+	if type(costs) ~= "table" then return nil end
+	for i = 1, 8 do
+		local e = ns.field(costs, i)
+		if e == nil then break end
+		local kind, name = ns.field(e, "type"), ns.field(e, "name")
+		if kind == 0 or name == "MANA" or (kind == nil and name == nil and i == 1) then
+			local c = ns.field(e, "cost")
+			if type(c) == "number" then return c end
+		end
+	end
+	return nil
+end
+
 function BA:CanAfford(spell)
 	if not spell or spell == "" or not C_Spell then return nil end
 	local arg = ns.Spellbook:ID(spell) or ns.L(spell)

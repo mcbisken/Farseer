@@ -508,6 +508,7 @@ ns.DEFAULTS = {
 			dispel = true,        -- gift/sjukdom på gruppen -> Cleansing
 			boss = true,          -- boss/zon -> resist-totem
 			noTotems = true,      -- i strid utan totems
+			callMissing = true,   -- föreslå Call när två eller fler av setets totems är nere
 			groupComp = true,     -- rekommendera situation efter gruppens sammansättning
 			sound = true,
 			showText = true,
@@ -605,8 +606,9 @@ ns.DEFAULTS = {
 		-- Varningar bredvid karaktären: vilka som är på, ikonstorlek, avstånd från mitten, höjdled.
 		-- shieldSeen sätts när sköldens buff har lästs med ett känt ID.
 		-- received = buffar från andra (rad ovanför karaktären, mitt i rx/ry), receivedSound = ljud när en kommer.
+		-- keys = tangenten som castar spellen står på varningen.
 		charAlerts = { flame = true, stormstrike = true, shield = true, clearcast = true, size = 40, dist = 220, y = 0,
-			received = true, receivedSound = true, rx = 0, ry = 260 },
+			received = true, receivedSound = true, rx = 0, ry = 260, keys = true },
 		-- Förråd: on = varna, noInstances = inte i instanser. Per förråd: [key] = på/av och [key .. "Min"] = gräns
 		-- (saknas de gäller standardvärdena i Modules/Supplies.lua).
 		supplies = { on = true, noInstances = true },

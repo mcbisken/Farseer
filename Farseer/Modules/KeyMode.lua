@@ -210,6 +210,30 @@ end
 
 -- OnLogin (inte bara shamans): /farseer kb går att starta på vilken klass som helst, och panelen tar
 -- alla tangenttryckningar tills den stängs
+-- Tangenten på knapparna som inte ritar den själva (situations- och kontratotemknapparna gör det):
+-- totemtiderna, Totemic Call, sköld/imbue och återuppliva
+function KM:UpdateKeyTexts()
+	for _, b in ipairs(self:Candidates()) do
+		local name = b:GetName() or ""
+		if not (name:find("^FarseerSit%d") or name:find("^FarseerCounter%d")) then
+			if not b.keyText then
+				b.keyText = b:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmallGray")
+				-- Totemtiderna har pulsnedräkningen uppe i mitten: tangenten till vänster där
+				if name:find("^FarseerTotem%u+$") then
+					b.keyText:SetPoint("TOPLEFT", 2, -3)
+				else
+					b.keyText:SetPoint("TOPRIGHT", -2, -3)
+				end
+			end
+			b.keyText:SetText(ns.BindingEngine:ShortKey(ns.BindingEngine:KeyFor(commandFor(b))))
+		end
+	end
+end
+
 function KM:OnLogin()
 	ns.listen("COMBAT_START", function() if active then KM:Stop() end end)
+	ns.listen("BINDINGS_CHANGED", function() KM:UpdateKeyTexts() end)
+	ns.on("UPDATE_BINDINGS", function() KM:UpdateKeyTexts() end)
+	-- Knapparna byggs vid inloggningen: rita tangenterna när de finns
+	ns.on("PLAYER_ENTERING_WORLD", function() C_Timer.After(1, function() KM:UpdateKeyTexts() end) end)
 end

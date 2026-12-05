@@ -242,3 +242,121 @@ function BE:ShortKey(key)
 	key = key:gsub("NUMPAD", "N")
 	return key
 end
+
+---------------------------------------------------------------------------------------------------
+-- Tangenten för en spell (som ShamanAlerts gör): var trycker du den? Letar i tur och ordning efter en
+-- direkt spell-bindning, spellen eller ett makro med den på ett aktionsfält som har en tangent, och ett
+-- makro som är bundet direkt (Farseers keybind-mallar binder "MACRO FS ..."). I ett makro räknas den
+-- första spellen före de övriga, så Earth Shock hittar sitt eget makro och inte ett där den står sist.
+---------------------------------------------------------------------------------------------------
+-- Fält med egen bindning: kommandot och platsen före fältets första knapp. Huvudfältet följer sin sida.
+local ACTION_BARS = {
+	{ "ACTIONBUTTON", 0, main = true },
+	{ "MULTIACTIONBAR1BUTTON", 60 }, { "MULTIACTIONBAR2BUTTON", 48 },
+	{ "MULTIACTIONBAR3BUTTON", 24 }, { "MULTIACTIONBAR4BUTTON", 36 },
+	{ "MULTIACTIONBAR5BUTTON", 144 }, { "MULTIACTIONBAR6BUTTON", 156 }, { "MULTIACTIONBAR7BUTTON", 168 },
+}
+local MACRO_COMMANDS = { ["#showtooltip"] = true, ["#show"] = true, ["/cast"] = true, ["/use"] = true, ["/castsequence"] = true }
+local spellKeys           -- { first = { [spell] = tangent }, other = { ... } }; nil = räkna om
+
+-- Spellnamnen i en makrotext, i ordning: #showtooltip, /cast, /use och /castsequence utan villkor,
+-- reset=, rank och "!"
+function BE:MacroSpells(body)
+	local names = {}
+	if type(body) ~= "string" then return names end
+	for line in body:gmatch("[^\r\n]+") do
+		local command, rest = line:match("^%s*([#/]%a+)%s+(.+)$")
+		command = command and command:lower()
+		if command and MACRO_COMMANDS[command] then
+			for piece in rest:gmatch("[^;]+") do
+				piece = piece:gsub("%b[]", "")
+				if command == "/castsequence" then piece = piece:gsub("reset=%S+", "") end
+				for name in piece:gmatch("[^,]+") do
+					name = name:gsub("%(.-%)%s*$", ""):gsub("^[%s!]+", ""):gsub("%s+$", "")
+					if name ~= "" then table.insert(names, name) end
+				end
+			end
+		end
+	end
+	return names
+end
+
+local function mainOffset()
+	local page = tonumber(ns.get(GetActionBarPage)) or 1
+	local bonus = tonumber(ns.get(GetBonusBarOffset)) or 0
+	if page == 1 and bonus > 0 then return (5 + bonus) * 12 end
+	return (math.max(1, page) - 1) * 12
+end
+
+local function canon(name)
+	if type(name) ~= "string" or name == "" then return nil end
+	return ns.canon and ns.canon(name) or name
+end
+
+local function noteMacro(map, body, key)
+	for i, name in ipairs(BE:MacroSpells(body)) do
+		local n = canon(name)
+		local into = i == 1 and map.first or map.other
+		if n and into[n] == nil then into[n] = key end
+	end
+end
+
+local function scanSpellKeys()
+	local map = { first = {}, other = {} }
+	-- Aktionsfälten
+	if GetActionInfo then
+		for _, bar in ipairs(ACTION_BARS) do
+			local offset = bar.main and mainOffset() or bar[2]
+			for i = 1, 12 do
+				local key = BE:KeyFor(bar[1] .. i)
+				if key then
+					local ok, kind, id, sub = ns.getAll(GetActionInfo, offset + i)
+					if ok and kind == "spell" and type(id) == "number" then
+						local n = canon(ns.get(C_Spell.GetSpellName, id))
+						if n and map.first[n] == nil then map.first[n] = key end
+					elseif ok and kind == "macro" and type(id) == "number" then
+						-- Nyare klienter ger makrots spell direkt (sub == "spell"); annars makrotexten
+						if sub == "spell" then
+							local n = canon(ns.get(C_Spell.GetSpellName, id))
+							if n and map.first[n] == nil then map.first[n] = key end
+						elseif GetMacroBody then
+							noteMacro(map, ns.get(GetMacroBody, id), key)
+						end
+					end
+				end
+			end
+		end
+	end
+	-- Makron som är bundna direkt
+	if GetMacroInfo and GetMacroBody then
+		for i = 1, (tonumber(MAX_ACCOUNT_MACROS) or 120) + (tonumber(MAX_CHARACTER_MACROS) or 18) do
+			local name = ns.get(GetMacroInfo, i)
+			local key = type(name) == "string" and BE:KeyFor("MACRO " .. name)
+			if key then noteMacro(map, ns.get(GetMacroBody, i), key) end
+		end
+	end
+	return map
+end
+
+-- Tangenten som castar spellen, eller nil
+function BE:SpellKey(name)
+	if type(name) ~= "string" or name == "" then return nil end
+	local direct = self:KeyFor("SPELL " .. ns.L(name)) or self:KeyFor("SPELL " .. name)
+	if direct then return direct end
+	spellKeys = spellKeys or scanSpellKeys()
+	return spellKeys.first[name] or spellKeys.other[name]
+end
+function BE:ForgetSpellKeys() spellKeys = nil end
+
+function BE:OnLogin()
+	local function forget()
+		spellKeys = nil
+		ns.fire("SPELL_KEYS_CHANGED")
+	end
+	for _, e in ipairs({ "UPDATE_BINDINGS", "ACTIONBAR_SLOT_CHANGED", "UPDATE_MACROS", "ACTIONBAR_PAGE_CHANGED",
+		"UPDATE_BONUS_ACTIONBAR" }) do
+		ns.on(e, forget)
+	end
+	ns.listen("BINDINGS_CHANGED", forget)
+	ns.listen("MACROS_CHANGED", forget)
+end

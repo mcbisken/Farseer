@@ -121,6 +121,12 @@ function TO:Count()
 	return n
 end
 
+-- Står något i slotten? Ett känt totem, eller en slot som spelets duration-objekt säger är upptagen.
+function TO:SlotStanding(slot)
+	expire()
+	return state[slot] ~= nil or occupied(slot) == true
+end
+
 -- Står något totem? Även ett vars namn inte går att läsa (t.ex. lagt med Call i strid): duration-objektet
 -- säger att slotten är upptagen.
 function TO:AnyStanding()
@@ -231,6 +237,37 @@ function TO:BuffState(name, unit)
 end
 
 function TO:OutOfRange(slot) return range[slot] and range[slot].out or false end
+
+-- Totemic Call eller lägga om? (som TotemWatch jämför.) names = totems som skulle läggas om; utan lista
+-- räknas alla som står. Ger Totemic Calls kostnad, summan för att lägga om och antalet; nil = okänt.
+function TO:CallVsRecast(names)
+	local call = ns.Spellbook:Knows(ns.TOTEMIC_CALL) and ns.Bars:ManaCost(ns.TOTEMIC_CALL) or nil
+	if not names then
+		names = {}
+		expire()
+		for slot = 1, 4 do
+			if state[slot] then table.insert(names, state[slot].name) end
+		end
+	end
+	local recast = 0
+	for _, name in ipairs(names) do
+		local c = ns.Bars:ManaCost(name)
+		if not c then return call, nil, #names end
+		recast = recast + c
+	end
+	return call, recast, #names
+end
+
+-- En rad om vilket som är billigast, eller nil när kostnaderna inte går att läsa
+function TO:CallAdvice(names)
+	local call, recast, n = self:CallVsRecast(names)
+	if not (call and recast) or n == 0 then return nil end
+	local what = n == 1 and "recasting it" or ("recasting " .. n .. " totems")
+	if recast < call then
+		return string.format("Cheaper: %s (%d mana, Totemic Call %d).", what, recast, call), false
+	end
+	return string.format("Totemic Call costs %d mana, %s %d.", call, what, recast), true
+end
 
 function TO:AnyOutOfRange()
 	for slot in pairs(range) do if range[slot].out then return true end end
@@ -397,9 +434,21 @@ function TO:CheckRange()
 							r.warned = true
 							local el = ns.Spellbook:TotemElement(s.name)
 							local call = ns.Spellbook:Knows(ns.TOTEMIC_CALL)
-							if not soloQuiet() then ns.Alert:Flash("range-" .. slot, call and ns.TOTEMIC_CALL or s.name, "OUT OF TOTEM RANGE",
-								s.name .. " isn't reaching you. " .. (call and "Press Totemic Call (moves your totems to you) or move closer."
-									or "Move closer or recast it."),
+							-- Totemic Call eller lägga om: det som är utom räckhåll (det här och de som redan är det)
+							local far = { s.name }
+							for other = 1, 4 do
+								if other ~= slot and range[other] and range[other].out and state[other] then table.insert(far, state[other].name) end
+							end
+							local advice, callWins = self:CallAdvice(far)
+							local how = "Move closer or recast it."
+							if call and callWins == false then
+								how = "Recast it or move closer."
+							elseif call then
+								how = "Press Totemic Call (moves your totems to you) or move closer."
+							end
+							if call and advice then how = how .. " " .. advice end
+							if not soloQuiet() then ns.Alert:Flash("range-" .. slot, (call and callWins ~= false) and ns.TOTEMIC_CALL or s.name, "OUT OF TOTEM RANGE",
+								s.name .. " isn't reaching you. " .. how,
 								el and ns.ELEMENT_COLOR[el] or { 1, 0.5, 0.2 }, 3) end
 							ns.fire("TOTEM_OUT_OF_RANGE", s.name, slot)
 						end
@@ -744,6 +793,8 @@ function TO:BuildBar()
 		GameTooltip:AddLine("Click: move your active totems to you. Glows when one of your totems isn't reaching you.",
 			1, 1, 1, true)
 		GameTooltip:AddLine("Right-click: Totemic Recall (pick them up)", 0.6, 0.8, 1)
+		local advice = TO:CallAdvice()
+		if advice then GameTooltip:AddLine(advice, 1, 0.82, 0, true) end
 		GameTooltip:Show()
 	end)
 	cb:SetScript("OnLeave", function() GameTooltip:Hide() end)

@@ -57,18 +57,21 @@ end
 local ALERTS = {
 	{ key = "flame", side = -1, caption = "NO FLAME SHOCK", color = { 1, 0.45, 0.1 },
 		icon = function() return ns.spellIcon("Flame Shock") end,
+		spell = function() return "Flame Shock" end,
 		gate = { unit = "target", filter = "HARMFUL|PLAYER", active = false },
 		ids = function() return spellIDs("Flame Shock") end,
 		usable = function() return ns.Spellbook:Knows("Flame Shock") end,
 		when = function() return InCombatLockdown() and hostileTarget() end },
 	{ key = "stormstrike", side = -1, caption = "STORMSTRIKE", color = { 0.45, 0.75, 1 },
 		icon = function() return ns.spellIcon("Stormstrike") end,
+		spell = function() return "Stormstrike" end,
 		usable = function() return ns.Spellbook:Knows("Stormstrike") end,
 		when = function(now)
 			return InCombatLockdown() and hostileTarget() and ns.HUD ~= nil and ns.HUD:Ready("Stormstrike", now) == true
 		end },
 	{ key = "shield", side = 1, caption = "NO SHIELD", color = { 0.35, 0.6, 1 },
 		icon = function() return ns.spellIcon(knownShield() or "Lightning Shield") end,
+		spell = function() return (ns.Reminders and ns.Reminders:ShieldSpell()) or knownShield() end,
 		gate = { unit = "player", filter = "HELPFUL", active = false },
 		ids = shieldIDs,
 		-- Bara när sköldens buff har setts med ett känt ID: ett okänt ID skulle varna hela tiden
@@ -92,6 +95,7 @@ local slots = {}          -- [key] = { x, y } för de varningar som är med
 local gateError           -- klienten har inga grindar: försök inte igen
 local previewUntil = 0
 local dirty = true        -- bygg (om) grindarna vid nästa tillfälle utanför strid
+local keysDirty = true    -- skriv om tangenterna på varningarna
 
 local function within(v, lo, hi, default)
 	v = tonumber(v) or default
@@ -132,7 +136,10 @@ local function draw(f, def, size, w)
 	pcall(fs.SetFontObject, fs, ns.Theme.Font("FarseerFontLabel"))
 	fs:SetTextColor(c[1], c[2], c[3])
 	fs:SetText(def.caption)
-	f.icon, f.caption = icon, fs
+	-- Tangenten som castar spellen (uppe till höger på ikonen)
+	local key = f:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+	key:SetPoint("TOPRIGHT", icon, "TOPRIGHT", -1, -2)
+	f.icon, f.caption, f.key = icon, fs, key
 	local addPulse = ns.Procs.addPulse
 	f.pulse = addPulse and addPulse(glow, 0.35, 0.5) or nil
 	if f.pulse then f.pulse:Set(flashOn()) end
@@ -180,6 +187,7 @@ end
 -- Vanliga ramar: plats och blinkning (går när som helst, de är inte spelets)
 function CA:Place()
 	slots = layout()
+	keysDirty = true
 	for _, def in ipairs(ALERTS) do
 		local s = slots[def.key]
 		if s then
@@ -190,6 +198,21 @@ function CA:Place()
 		elseif plain[def.key] then
 			plain[def.key]:Hide()
 		end
+	end
+end
+
+-- Tangenterna på varningarna: spellens tangent från aktionsfälten, makron eller en direkt bindning
+function CA:UpdateKeys()
+	keysDirty = false
+	local show = cfg().keys ~= false
+	for _, def in ipairs(ALERTS) do
+		local text = ""
+		if show and def.spell then
+			text = ns.BindingEngine:ShortKey(ns.BindingEngine:SpellKey(def.spell()))
+		end
+		local f, g = plain[def.key], gates[def.key]
+		if f and f.key then f.key:SetText(text) end
+		if g and g.gate.visual.key then g.gate.visual.key:SetText(text) end
 	end
 end
 
@@ -479,6 +502,7 @@ function CA:Update()
 		self:SetupReceived()
 	end
 	if soundsPending then self:SetupSounds() end
+	if keysDirty then self:UpdateKeys() end
 	local now = GetTime()
 	local preview = now < previewUntil
 	showReceivedPreview(preview and c.received ~= false)
@@ -520,7 +544,7 @@ end
 function CA:Frame(key) return plain[key] end
 function CA:Gate(key) return gates[key] and gates[key].gate or nil end
 function CA:Slot(key) return slots[key] end
-function CA:Dirty() dirty = true end
+function CA:Dirty() dirty = true; keysDirty = true end
 function CA:Reset()
 	if InCombatLockdown() then return false end
 	for key in pairs(gates) do dropGate(key) end
@@ -546,4 +570,5 @@ function CA:OnShamanLogin()
 	ns.listen("PROFILE_LOADED", function() dirty = true; soundsPending = true end)
 	ns.listen("PROCS_CHANGED", function() CA:Place() end)
 	ns.listen("COMBAT_END", function() CA:Update() end)
+	ns.listen("SPELL_KEYS_CHANGED", function() keysDirty = true end)
 end
