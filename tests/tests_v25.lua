@@ -252,10 +252,10 @@ test("v25: utan container tänds bågarna när stackarna går att läsa", functi
 	MOCK.unlearn("Maelstrom Weapon")
 end)
 
-test("v25: Procs-fliken har reglagen och rapporten nämner overlayen", function()
+test("v25: fliken Around you har reglagen och rapporten nämner overlayen", function()
 	learnMW()
 	reset()
-	ns.Options:Open("procs")
+	ns.Options:Open("character")
 	local found = {}
 	local function walk(w)
 		local t = w.__text

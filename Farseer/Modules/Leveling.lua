@@ -49,8 +49,13 @@ end
 local warned = {}
 function LV:WarnReagents()
 	if not cfg().reagents then return end
+	-- Ankh bevakas av förrådsvarningen när den är på: inte två meddelanden om samma sak
+	local su = ns.char.supplies
+	local watched = su and su.on ~= false and su.ankh ~= false
 	for _, r in ipairs(self:Reagents()) do
-		if r.low and not warned[r.def.item] then
+		if watched and r.def.item == 17030 then
+			-- förrådsvarningen sköter den
+		elseif r.low and not warned[r.def.item] then
 			warned[r.def.item] = true
 			ns.print("|cffff8040low on %s|r (%d) — needed for %s.", r.def.name, r.count or 0, r.def.spell)
 		elseif not r.low and type(r.count) == "number" then
@@ -270,6 +275,8 @@ local function lowestDurability()
 	end
 	return low
 end
+
+function LV:LowestDurability() return lowestDurability() end
 
 -- Lista med { ok = true/false/nil (okänt), text, tip }
 function LV:Checklist()

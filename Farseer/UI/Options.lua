@@ -17,15 +17,17 @@ local current
 
 -- Grupper och ikoner i sidomenyn (flikar som inte står här hamnar sist under "More")
 local GROUPS = {
-	{ "General", { "overview", "settings", "profiles", "test" } },
+	{ "General", { "overview", "settings", "supplies", "profiles", "test" } },
 	{ "Totems", { "situations", "advisor", "raid" } },
-	{ "Combat", { "combat", "procs", "alerts", "healing" } },
+	{ "Combat", { "combat", "procs", "character", "alerts", "healing" } },
 	{ "Setup", { "macros", "bindings" } },
 	{ "Progress", { "leveling", "t05", "bis" } },
 }
 local ICONS = {
 	overview = "Interface\\Icons\\INV_Misc_Book_09",
 	settings = "Interface\\Icons\\INV_Misc_Gear_01",
+	supplies = "Interface\\Icons\\INV_Misc_Bag_08",
+	character = "Interface\\Icons\\Spell_Nature_Lightning",
 	profiles = "Interface\\Icons\\INV_Misc_Note_02",
 	test = "Interface\\Icons\\INV_Misc_Spyglass_02",
 	situations = "Interface\\Icons\\Spell_Nature_StoneSkinTotem",

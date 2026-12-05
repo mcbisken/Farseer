@@ -17,6 +17,7 @@ local HELP = {
 	"|cffffd100/farseer kb|r — key binding mode: hover a Farseer button and press a key",
 	"|cffffd100/farseer bis|r — open the BiS list",
 	"|cffffd100/farseer check|r — pre-raid checklist (shield, imbue, food, flask, Ankh ...)",
+	"|cffffd100/farseer supplies|r — what you carry of water, Ankh, potions, stones and durability",
 	"|cffffd100/farseer trainer|r — what's waiting at the trainer",
 	"|cffffd100/farseer gear <set>|r — switch equipment set",
 	"|cffffd100/farseer profile save|load <name>|r — save or load a profile",
@@ -94,6 +95,8 @@ function ns.Slash(msg)
 		ns.Options:Open("bis")
 	elseif cmd == "check" then
 		ns.Leveling:ShowChecklist()
+	elseif cmd == "supplies" then
+		ns.print("supplies: %s", ns.Supplies:Summary())
 	elseif cmd == "trainer" then
 		local list = ns.Spellbook:TrainerMissing()
 		if #list == 0 then ns.print("nothing new at the trainer.") else
@@ -162,6 +165,7 @@ function ns.Slash(msg)
 		ns.print("purge display: %s", ns.Procs:PurgeBoxState())
 		ns.print("totem range in combat: %s", ns.Totems:RangeGateState())
 		ns.print("alerts next to character: %s", ns.CharAlerts:State())
+		ns.print("buffs from others: %s", ns.CharAlerts:ReceivedState())
 		ns.print("shield display: %s", ns.Procs:ShieldBoxState())
 		ns.print("Call with any set in combat: %s", ns.Bars.combatCallState or "?")
 		local call, set = ns.Bars:CallSpell()

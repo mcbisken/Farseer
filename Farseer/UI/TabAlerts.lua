@@ -1,4 +1,5 @@
--- Flikarna "Procs" (procs-rutan och cooldown-timers) och "Alerts" (larm i strid, bossmods, andning och totems).
+-- Flikarna "Procs" (procs-rutan och cooldown-timers), "Around you" (det som ritas runt karaktären),
+-- "Supplies" (förråd) och "Alerts" (larm i strid, bossmods, andning och totems).
 
 local _, ns = ...
 local UI = ns.UI
@@ -41,7 +42,13 @@ local function column(p, x, header, rows, track)
 			w:SetPoint("TOPLEFT", p, "TOPLEFT", x + 28, y)
 			y = y - 26
 		elseif r.label then
-			w = UI.Label(p, r[1], "GameFontHighlightSmall")
+			-- En funktion som text skrivs om varje gång fliken visas
+			local text = r[1]
+			w = UI.Label(p, type(text) == "function" and text() or text, "GameFontHighlightSmall")
+			if type(text) == "function" then
+				w.Refresh = function(self) self:SetText(text()) end
+				track(w)
+			end
 			w:SetWidth(400)
 			w:SetPoint("TOPLEFT", p, "TOPLEFT", x + 4, y - 2)
 			y = y - (r.height or 46)
@@ -76,9 +83,6 @@ end
 tab("procs", "Procs", function(p, track)
 	local c = ns.char.procs
 	local bar = ns.char.bars.procs
-	local function overlayChanged() ns.Procs:MaelstromOverlayChanged() end
-	local ca = ns.char.charAlerts
-	local function alertsChanged() ns.CharAlerts:Changed() end
 	column(p, 4, "Procs box", {
 		{ "Show procs box", function() return bar.show end, function(v) bar.show = v; changed() end,
 			"The box above the HUD. Move it by unlocking (minimap icon, right-click)." },
@@ -113,7 +117,18 @@ tab("procs", "Procs", function(p, track)
 			"Countdown in the procs box while Mana Tide Totem or Rage of the Farseer is running." },
 		{ "...announce in party/raid chat", function() return c.announce end, function(v) c.announce = v end,
 			"Sends one line (\"Mana Tide Totem up (12 s)\") when you use them. Chat may be blocked in some instances." },
-		{ "Maelstrom around your character", header = true },
+	}, track)
+end)
+
+---------------------------------------------------------------------------------------------------
+-- Around you: det som ritas runt karaktären
+---------------------------------------------------------------------------------------------------
+tab("character", "Around you", function(p, track)
+	local c = ns.char.procs
+	local ca = ns.char.charAlerts
+	local function overlayChanged() ns.Procs:MaelstromOverlayChanged() end
+	local function alertsChanged() ns.CharAlerts:Changed() end
+	column(p, 4, "Maelstrom around your character", {
 		{ "Lightning arcs at 5 stacks", function() return c.mwOverlay ~= false end,
 			function(v) c.mwOverlay = v; overlayChanged() end,
 			"A lightning arc on each side of your character while Maelstrom Weapon is at 5 stacks. Drawn by the game "
@@ -145,6 +160,56 @@ tab("procs", "Procs", function(p, track)
 			function() return ca.y or 0 end, function(v) ca.y = v; alertsChanged() end },
 		{ "Show for 3 seconds", button = true, function() ns.CharAlerts:Preview(3) end,
 			"Shows the alerts where they will appear." },
+	}, track)
+	column(p, 470, "Buffs from others", {
+		{ "Innervate, Power Infusion, Blessings", function() return ca.received ~= false end,
+			function(v) ca.received = v; alertsChanged() end,
+			"Above your character while Innervate, Power Infusion, Blessing of Protection or Blessing of Freedom is on you, "
+				.. "with the time left. Drawn by the game itself, so it also shows in combat. Uses the icon size on the left." },
+		{ "Sound when one arrives", function() return ca.receivedSound ~= false end,
+			function(v) ca.receivedSound = v; alertsChanged() end,
+			"The game plays the sound itself, so it also works in combat." },
+		{ "Left / right", stepper = true, min = -500, max = 500, step = 10,
+			function() return ca.rx or 0 end, function(v) ca.rx = v; alertsChanged() end },
+		{ "Up / down", stepper = true, min = -300, max = 350, step = 10,
+			function() return ca.ry or 260 end, function(v) ca.ry = v; alertsChanged() end },
+		{ "Show for 3 seconds", button = true, function() ns.CharAlerts:Preview(3) end,
+			"Shows the alerts and the buff row where they will appear." },
+		{ "Everything on this page is placed from the middle of the screen, where your character stands. A changed "
+			.. "size or place shows right away; the real ones follow once you are out of combat.", label = true, height = 46 },
+	}, track)
+end)
+
+---------------------------------------------------------------------------------------------------
+-- Supplies: förråd som börjar ta slut
+---------------------------------------------------------------------------------------------------
+tab("supplies", "Supplies", function(p, track)
+	local s = ns.char.supplies
+	local SU = ns.Supplies
+	local function changed()
+		SU:Forget()
+		SU:Soon()
+	end
+	local rows = {
+		{ "Warn when supplies run low", function() return s.on ~= false end, function(v) s.on = v; changed() end,
+			"Out of combat: one warning when something drops below its limit, and again when you reach a town or open a "
+				.. "vendor while it is still low." },
+	}
+	for _, def in ipairs(SU.SUPPLIES) do
+		local name = type(def.name) == "function" and def.name() or def.name
+		table.insert(rows, { name, function() return SU:Enabled(def) end, function(v) s[def.key] = v; changed() end })
+		table.insert(rows, { def.percent and "Warn below (%)" or "Warn below", stepper = true,
+			min = def.percent and 10 or 1, max = def.percent and 90 or 40, step = def.percent and 5 or 1,
+			function() return SU:Limit(def) end, function(v) s[def.key .. "Min"] = v; changed() end })
+	end
+	table.insert(rows, { "Not inside dungeons and raids", function() return s.noInstances ~= false end,
+		function(v) s.noInstances = v; changed() end, "Wait with the warning until you are outside again." })
+	column(p, 4, "Supplies", rows, track)
+	column(p, 470, "Right now", {
+		{ function() return SU:Summary() end, label = true, height = 40 },
+		{ "Water and mana potions only count the kinds that suit your level. Weapon stones or oil follow your spec. "
+			.. "Ankh is watched once you know Reincarnation. Nothing is warned about below level 10.", label = true, height = 60 },
+		{ "Also: /farseer supplies", label = true, height = 20 },
 	}, track)
 end)
 

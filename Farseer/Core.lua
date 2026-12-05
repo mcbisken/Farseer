@@ -253,6 +253,8 @@ end
 -- Ordning: ID:t du kan -> känt ID ur Data/Spells.lua (ikonen är samma för alla ranker) -> klientens namn.
 function ns.spellIcon(name)
 	if not name or name == "" or not C_Spell then return 134400 end
+	-- En färdig ikonfil (varningar som inte hör till en spell)
+	if type(name) == "string" and name:find("^Interface\\") then return name end
 	local SB = ns.Spellbook
 	local id = SB and SB.KnownID and SB:KnownID(name)
 	if not id then
@@ -602,7 +604,12 @@ ns.DEFAULTS = {
 		macroWritten = {},        -- som kontots macroWritten, för karaktärsmakron
 		-- Varningar bredvid karaktären: vilka som är på, ikonstorlek, avstånd från mitten, höjdled.
 		-- shieldSeen sätts när sköldens buff har lästs med ett känt ID.
-		charAlerts = { flame = true, stormstrike = true, shield = true, clearcast = true, size = 40, dist = 220, y = 0 },
+		-- received = buffar från andra (rad ovanför karaktären, mitt i rx/ry), receivedSound = ljud när en kommer.
+		charAlerts = { flame = true, stormstrike = true, shield = true, clearcast = true, size = 40, dist = 220, y = 0,
+			received = true, receivedSound = true, rx = 0, ry = 260 },
+		-- Förråd: on = varna, noInstances = inte i instanser. Per förråd: [key] = på/av och [key .. "Min"] = gräns
+		-- (saknas de gäller standardvärdena i Modules/Supplies.lua).
+		supplies = { on = true, noInstances = true },
 		mwCost = {},              -- Lightning Bolts kostnad utan Maelstrom (id, zero) och om regeln 20 %/stack är bekräftad (ok)
 		totemBuffSeen = {},       -- [totemnamn] = { [buffens spell-ID] = true }: buffar som setts på dig (räckvidd i strid)
 	},

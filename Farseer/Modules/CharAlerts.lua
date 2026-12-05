@@ -6,6 +6,7 @@
 -- (ns.AuraGate): addonet ritar ikonen och säger när den är aktuell (strid, fientligt target), spelet
 -- visar den bara medan auran saknas/finns. Stormstrike följer HUD:ens egen klocka.
 -- Grindarna byggs utanför strid; ändrade inställningar visas direkt som förhandsvisning.
+-- Ovanför karaktären: buffar du får av andra (Innervate, Power Infusion ...), se längre ned.
 
 local _, ns = ...
 local CA = ns.module("CharAlerts")
@@ -248,13 +249,239 @@ local function watchShield()
 	end
 end
 
+---------------------------------------------------------------------------------------------------
+-- Buffar från andra (som ShamanAlerts gör): Innervate, Power Infusion, Blessing of Protection och
+-- Blessing of Freedom. En rad med en fast plats per buff ovanför karaktären. Spelets container ger
+-- varje plats en knapp bara medan buffen sitter på dig, med buffens ikon och tid kvar, även i strid.
+-- Ljudet när buffen kommer spelar spelet självt (C_UnitAuras.AddAuraSound): addonet får inte veta
+-- att den kom.
+---------------------------------------------------------------------------------------------------
+local RECEIVED = {
+	{ key = "innervate", name = "Innervate", ids = { 29166 }, icon = "Interface\\Icons\\Spell_Nature_Lightning",
+		color = { 0.4, 1, 0.5 } },
+	{ key = "powerinfusion", name = "Power Infusion", ids = { 10060 }, icon = "Interface\\Icons\\Spell_Holy_PowerInfusion",
+		color = { 1, 0.9, 0.4 } },
+	{ key = "protection", name = "Blessing of Protection", ids = { 1022, 5599, 10278 },
+		icon = "Interface\\Icons\\Spell_Holy_SealOfProtection", color = { 1, 0.85, 0.55 } },
+	{ key = "freedom", name = "Blessing of Freedom", ids = { 1044 }, icon = "Interface\\Icons\\Spell_Holy_SealOfValor",
+		color = { 1, 0.75, 0.4 } },
+}
+CA.RECEIVED = RECEIVED
+local RECEIVED_SOUND = "Interface\\AddOns\\Farseer\\Media\\Received.ogg"
+local TIMER = 16          -- textraden med tid kvar under ikonen
+
+local received            -- nil = inte byggd, false = gick inte, annars { container, hosts, sig, buttons }
+local receivedPlain       -- vanliga ramar: förhandsvisningen
+local receivedError
+local soundRegs = {}
+local soundsPending = true
+local soundState = "not set up"
+
+-- Ikonstorlek och radens mitt
+local function receivedDims()
+	local c = cfg()
+	return within(c.size, 24, 96, 40), within(c.rx, -600, 600, 0), within(c.ry, -400, 400, 260)
+end
+CA.ReceivedDims = receivedDims
+
+local function receivedSpot(i, size, x, y)
+	return x + (i - (#RECEIVED + 1) / 2) * (size + GAP + 4), y
+end
+
+-- Kant och ikon i en ram (spelets knapp eller förhandsvisningen). Ger ikonen och textraden.
+local function drawReceived(f, def, size)
+	local c = def.color
+	local edge = f:CreateTexture(nil, "BORDER")
+	edge:SetSize(size + 4, size + 4)
+	edge:SetPoint("TOP", f, "TOP", 0, 0)
+	edge:SetColorTexture(c[1], c[2], c[3], 1)
+	local icon = f:CreateTexture(nil, "ARTWORK")
+	icon:SetSize(size, size)
+	icon:SetPoint("CENTER", edge, "CENTER", 0, 0)
+	icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	icon:SetTexture(def.icon)
+	local fs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	fs:SetPoint("BOTTOM", f, "BOTTOM", 0, 0)
+	pcall(fs.SetFontObject, fs, ns.Theme.Font("FarseerFontTimer"))
+	return icon, fs, edge
+end
+
+local function initReceivedButton(box, def, button, host, size)
+	button:ClearAllPoints()
+	button:SetAllPoints(host)
+	pcall(button.EnableMouse, button, false)
+	pcall(button.SetMouseClickEnabled, button, false)
+	pcall(button.SetMouseMotionEnabled, button, false)
+	local icon, fs, edge = drawReceived(button, def, size)
+	pcall(button.SetIcon, button, icon)
+	-- Tid kvar: spelet skriver den i texten och ritar svepet över ikonen
+	pcall(button.SetDurationText, button, fs)
+	local cd = CreateFrame("Cooldown", nil, button, "CooldownFrameTemplate")
+	cd:SetAllPoints(icon)
+	pcall(cd.SetHideCountdownNumbers, cd, true)
+	pcall(cd.SetDrawEdge, cd, false)
+	if not pcall(button.SetDurationCooldown, button, cd) then cd:Hide() end
+	local addPulse = ns.Procs.addPulse
+	local pulse = addPulse and addPulse(edge, 0.4, 0.5) or nil
+	if pulse then
+		pulse:Set(flashOn())
+		table.insert(box.pulses, pulse)
+	end
+	box.buttons = box.buttons + 1
+end
+
+local function dropReceived()
+	local box = received
+	received = nil
+	receivedError = nil
+	if type(box) ~= "table" then return end
+	if box.container then
+		pcall(box.container.SetEnabled, box.container, false)
+		pcall(box.container.Hide, box.container)
+	end
+	for _, host in ipairs(box.hosts) do pcall(host.Hide, host) end
+end
+
+-- Bygg raden (eller bygg om efter ändrade mått). Bara utanför strid och när auror går att läsa.
+function CA:SetupReceived()
+	local AG = ns.AuraGate
+	if not AG or InCombatLockdown() then return received or nil end
+	local want = cfg().received ~= false
+	local size, x, y = receivedDims()
+	local sig = size .. ":" .. x .. ":" .. y
+	if type(received) == "table" and (not want or received.sig ~= sig) then dropReceived() end
+	if not want then return nil end
+	if type(received) == "table" then
+		for _, p in ipairs(received.pulses) do pcall(p.Set, p, flashOn()) end
+		return received
+	end
+	if received == false then return false end
+	if AG.AurasSecret() then return nil end
+	local box = { hosts = {}, pulses = {}, buttons = 0, sig = sig }
+	local ok, err = pcall(function()
+		local c = CreateFrame("AuraContainer", nil, UIParent, "CustomAuraContainerTemplate")
+		box.container = c
+		c:SetAllPoints(UIParent)
+		pcall(c.SetFrameStrata, c, "LOW")
+		c:SetUnit("player")
+		pcall(c.EnableMouse, c, false)
+		for i, def in ipairs(RECEIVED) do
+			local host = AG.Frame(UIParent)
+			host:SetSize(size + 4, size + 4 + TIMER)
+			host:SetPoint("CENTER", UIParent, "CENTER", receivedSpot(i, size, x, y))
+			table.insert(box.hosts, host)
+			c:AddAuraSlot(def.key, "HELPFUL", {
+				candidateFilters = AG.Filter(def.ids),
+				initializeFrame = function(button)
+					local ok2, e2 = pcall(initReceivedButton, box, def, button, host, size)
+					if not ok2 then ns.report(def.name .. " container button: " .. tostring(e2)) end
+				end,
+			})
+		end
+		pcall(c.SetEnabled, c, true)
+		c:Show()
+		pcall(c.UpdateAllAuras, c)
+	end)
+	if not ok then
+		received = box
+		dropReceived()
+		received = false
+		receivedError = tostring(err)
+		return false
+	end
+	received = box
+	return box
+end
+
+-- Ljudet: registreras hos spelet per buff-ID (utanför strid). Av = registreringarna tas bort.
+function CA:SetupSounds()
+	if InCombatLockdown() or ns.AuraGate.AurasSecret() then
+		soundsPending = true
+		return false
+	end
+	soundsPending = false
+	local U = C_UnitAuras
+	if U and U.RemoveAuraSound then
+		for _, reg in ipairs(soundRegs) do pcall(U.RemoveAuraSound, reg) end
+	end
+	soundRegs = {}
+	local c = cfg()
+	if c.received == false or c.receivedSound == false then soundState = "off" return true end
+	local trig = Enum and Enum.UnitAuraSoundTrigger
+	if not (U and U.AddAuraSound and trig and trig.Added ~= nil) then
+		soundState = "this client cannot play aura sounds"
+		return true
+	end
+	for _, def in ipairs(RECEIVED) do
+		for _, id in ipairs(def.ids) do
+			local ok, reg = pcall(U.AddAuraSound, trig.Added,
+				{ unitToken = "player", spellID = id, outputChannel = "Master", soundFileName = RECEIVED_SOUND })
+			if ok and reg then table.insert(soundRegs, reg) end
+		end
+	end
+	soundState = #soundRegs .. " sound(s) played by the game"
+	return true
+end
+
+local function showReceivedPreview(show)
+	if not show then
+		if receivedPlain then
+			for _, f in ipairs(receivedPlain) do if f:IsShown() then f:Hide() end end
+		end
+		return
+	end
+	local size, x, y = receivedDims()
+	if receivedPlain and receivedPlain.size ~= size then
+		for _, f in ipairs(receivedPlain) do f:Hide() end
+		receivedPlain = nil
+	end
+	if not receivedPlain then
+		receivedPlain = { size = size }
+		for i, def in ipairs(RECEIVED) do
+			local f = CreateFrame("Frame", nil, UIParent)
+			pcall(f.SetFrameStrata, f, "LOW")
+			pcall(f.EnableMouse, f, false)
+			f:SetSize(size + 4, size + 4 + TIMER)
+			local _, fs = drawReceived(f, def, size)
+			fs:SetText("15")
+			f.text = fs
+			receivedPlain[i] = f
+		end
+	end
+	for i, f in ipairs(receivedPlain) do
+		f:ClearAllPoints()
+		f:SetPoint("CENTER", UIParent, "CENTER", receivedSpot(i, size, x, y))
+		if not f:IsShown() then f:Show() end
+	end
+end
+
+function CA:Received() return type(received) == "table" and received or nil end
+function CA:ReceivedPreview() return receivedPlain and receivedPlain[1] and receivedPlain[1]:IsShown() and receivedPlain or nil end
+function CA:ReceivedState()
+	if cfg().received == false then return "off" end
+	local s
+	if received == nil then
+		s = "not built"
+	elseif received == false then
+		s = "unavailable: " .. tostring(receivedError)
+	else
+		s = "active (drawn by the game)"
+	end
+	return s .. ", sound: " .. soundState
+end
+
 function CA:Update()
 	local c = cfg()
 	if not c then return end
 	watchShield()
-	if dirty then self:Setup() end
+	if dirty then
+		self:Setup()
+		self:SetupReceived()
+	end
+	if soundsPending then self:SetupSounds() end
 	local now = GetTime()
 	local preview = now < previewUntil
+	showReceivedPreview(preview and c.received ~= false)
 	for _, def in ipairs(ALERTS) do
 		local s = slots[def.key]
 		local g = gates[def.key]
@@ -286,7 +513,7 @@ function CA:Changed()
 	local mine = token
 	C_Timer.After(1, function()
 		if mine ~= token then return end
-		ns.afterCombat("char-alerts", function() dirty = true; CA:Update() end)
+		ns.afterCombat("char-alerts", function() dirty = true; soundsPending = true; CA:Update() end)
 	end)
 end
 
@@ -298,6 +525,8 @@ function CA:Reset()
 	if InCombatLockdown() then return false end
 	for key in pairs(gates) do dropGate(key) end
 	gateError = nil
+	dropReceived()
+	soundsPending = true
 	previewUntil = 0
 	dirty = true
 	return true
@@ -314,7 +543,7 @@ function CA:OnShamanLogin()
 	ns.every(0.25, "char-alerts", function() CA:Update() end)
 	ns.listen("SPELLS_CHANGED", function() dirty = true end)
 	ns.listen("SPEC_CHANGED", function() dirty = true end)
-	ns.listen("PROFILE_LOADED", function() dirty = true end)
+	ns.listen("PROFILE_LOADED", function() dirty = true; soundsPending = true end)
 	ns.listen("PROCS_CHANGED", function() CA:Place() end)
 	ns.listen("COMBAT_END", function() CA:Update() end)
 end

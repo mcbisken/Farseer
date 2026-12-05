@@ -615,8 +615,8 @@ test("v26: varningar bredvid karaktären", function()
 	forget()
 end)
 
-test("v26: Procs-fliken har varningarna bredvid karaktären", function()
-	ns.Options:Open("procs")
+test("v26: fliken Around you har varningarna bredvid karaktären", function()
+	ns.Options:Open("character")
 	local texts = {}
 	local function walk(w)
 		if type(w.__text) == "string" then texts[w.__text] = (texts[w.__text] or 0) + 1 end

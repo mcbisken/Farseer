@@ -437,8 +437,16 @@ test("reagens, hit och checklista", function()
 	for _, x in ipairs(r) do if x.def.item == 17030 then ankh = x end end
 	check(ankh and ankh.low and ankh.count == 0, "Ankh saknas")
 	local before = #MOCK.printed
+	-- v2.8: med förrådsvarningen på sköter den Ankh; den gamla raden gäller när den är av
+	local oldSupplies = ns.char.supplies.on
+	LV:WarnReagents()
+	local early = 0
+	for i = before + 1, #MOCK.printed do if MOCK.printed[i]:find("Ankh") then early = early + 1 end end
+	check(early == 0, "förrådsvarningen på: ingen dubbel Ankh-rad")
+	ns.char.supplies.on = false
 	LV:WarnReagents()
 	LV:WarnReagents()
+	ns.char.supplies.on = oldSupplies
 	local n = 0
 	for i = before + 1, #MOCK.printed do if MOCK.printed[i]:find("Ankh") then n = n + 1 end end
 	check(n == 1, "varnar en gång: " .. n)
