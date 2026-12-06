@@ -8,7 +8,7 @@ local PR = ns.module("Profiles")
 
 -- Det i karaktärsinställningarna som hör till en profil (inte t.ex. keybind-backup eller inlärda tider)
 PR.CHAR_KEYS = { "mode", "autoMode", "situations", "callSet", "seqReset", "bars", "counterTotems", "advisor",
-	"reminders", "hud", "totemAlerts", "gear", "leveling", "procs" }
+	"reminders", "hud", "totemAlerts", "gear", "leveling", "procs", "fade", "supplies", "nextSpell", "readySound" }
 
 ---------------------------------------------------------------------------------------------------
 -- Serialisering

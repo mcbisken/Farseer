@@ -89,8 +89,7 @@ function ns.Slash(msg)
 	elseif cmd == "kb" or cmd == "keys" then
 		ns.KeyMode:Toggle()
 	elseif cmd == "restore" then
-		local n, errors = ns.BindingEngine:Restore()
-		ns.print("%d keys restored.%s", n, (errors and #errors > 0) and (" Not restored (kept for next try): " .. table.concat(errors, "; ")) or "")
+		ns.print("%s", ns.BindingEngine:RestoreText(ns.BindingEngine:Restore()))
 	elseif cmd == "bis" then
 		ns.Options:Open("bis")
 	elseif cmd == "check" then
@@ -169,6 +168,8 @@ function ns.Slash(msg)
 		ns.print("flame shock timer: %s", ns.HUD:FlameBoxState())
 		ns.print("enemies near you: %s", ns.Enemies:State())
 		ns.print("aura sounds: %s", ns.AuraSounds:State())
+		ns.print("next spell: %s", ns.NextSpell:State())
+		ns.print("cooldown sounds: %s", ns.ReadySound:State())
 		ns.print("shield display: %s", ns.Procs:ShieldBoxState())
 		ns.print("Call with any set in combat: %s", ns.Bars.combatCallState or "?")
 		local call, set = ns.Bars:CallSpell()

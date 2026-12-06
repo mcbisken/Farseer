@@ -146,11 +146,18 @@ function UI.Stepper(parent, label, min, max, step, get, set, fmt, tip)
 		end)
 		f:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	end
-	local l = UI.Label(f, label)
-	l:SetPoint("LEFT", 0, 0)
-	l:SetWidth(150)
 	local minus = UI.Button(f, "-", 24, 20)
-	minus:SetPoint("LEFT", l, "RIGHT", 4, 0)
+	-- Utan etikett (tabeller): bara själva stegaren
+	if label and label ~= "" then
+		local l = UI.Label(f, label)
+		l:SetPoint("LEFT", 0, 0)
+		l:SetWidth(150)
+		f.label = l
+		minus:SetPoint("LEFT", l, "RIGHT", 4, 0)
+	else
+		f:SetSize(104, 24)
+		minus:SetPoint("LEFT", 0, 0)
+	end
 	local v = UI.Label(f, "", "GameFontHighlight")
 	v:SetPoint("LEFT", minus, "RIGHT", 4, 0)
 	v:SetWidth(44)

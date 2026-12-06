@@ -2,7 +2,7 @@
 ## Title: Farseer
 ## Notes: All-in-one shaman addon for WoW: Forever. Macros, keybind templates, situation totems (PvE/PvP), totem warnings, combat HUD, procs (Maelstrom, Windfury), alerts, click-cast, raid totems, timers, reminders, profiles, trainer/checklist, T0.5 and BiS. /farseer
 ## Author: mcbisken
-## Version: 2.12.0
+## Version: 2.13.0
 ## SavedVariables: FarseerDB
 ## SavedVariablesPerCharacter: FarseerCharDB
 ## IconTexture: Interface\Icons\Spell_Nature_BloodLust
@@ -39,6 +39,8 @@ Modules\Profiles.lua
 Modules\Procs.lua
 Modules\CharAlerts.lua
 Modules\AuraSounds.lua
+Modules\NextSpell.lua
+Modules\ReadySound.lua
 Modules\Supplies.lua
 Modules\Spec.lua
 Modules\ClickCast.lua
@@ -64,6 +66,8 @@ UI\TabLeveling.lua
 UI\TabT05.lua
 UI\TabProfiles.lua
 UI\TabSettings.lua
+UI\TabLayout.lua
+UI\TabRotation.lua
 UI\TabTest.lua
 UI\Setup.lua
 Slash.lua

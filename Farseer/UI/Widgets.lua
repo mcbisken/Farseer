@@ -40,11 +40,59 @@ function UI.Label(parent, text, font, color)
 	return fs
 end
 
--- Rubrik: vit text med en blå linje under som tonar ut
-function UI.Header(parent, text)
+-- Ruta med titelrad bakom en rubrik, ritad med texturer på föräldern själv: kontrollerna som redan ligger
+-- där (barnramar och texter) hamnar ovanpå. Rubriken står kvar som ankare för det som ligger under den.
+local PAD_X, PAD_Y, STRIP = 8, 7, 25
+local function panelBehind(parent, fs, w, h)
+	local function tex(sub)
+		local t = parent:CreateTexture(nil, "BACKGROUND", nil, sub)
+		t:SetColorTexture(1, 1, 1, 1)
+		return t
+	end
+	local bg = tex(-8)
+	bg:SetPoint("TOPLEFT", fs, "TOPLEFT", -PAD_X, PAD_Y)
+	bg:SetSize(w, h)
+	bg:SetColorTexture(C.panel[1], C.panel[2], C.panel[3], 0.85)
+	local function edge(p1, p2, horizontal)
+		local t = tex(-7)
+		t:SetColorTexture(C.border[1], C.border[2], C.border[3], 1)
+		t:SetPoint(p1, bg, p1)
+		t:SetPoint(p2, bg, p2)
+		if horizontal then t:SetHeight(1) else t:SetWidth(1) end
+	end
+	edge("TOPLEFT", "TOPRIGHT", true)
+	edge("BOTTOMLEFT", "BOTTOMRIGHT", true)
+	edge("TOPLEFT", "BOTTOMLEFT")
+	edge("TOPRIGHT", "BOTTOMRIGHT")
+	local strip = tex(-6)
+	strip:SetPoint("TOPLEFT", bg, "TOPLEFT", 1, -1)
+	strip:SetPoint("TOPRIGHT", bg, "TOPRIGHT", -1, -1)
+	strip:SetHeight(STRIP)
+	if not T.Gradient(strip, "HORIZONTAL", { C.accent[1], C.accent[2], C.accent[3], 0.2 }, { C.accent[1], C.accent[2], C.accent[3], 0.02 }) then
+		strip:SetColorTexture(C.panelHi[1], C.panelHi[2], C.panelHi[3], 1)
+	end
+	local mark = tex(-5)
+	mark:SetPoint("TOPLEFT", bg, "TOPLEFT", 1, -1)
+	mark:SetSize(3, STRIP)
+	mark:SetColorTexture(C.accent[1], C.accent[2], C.accent[3], 1)
+	local sep = tex(-5)
+	sep:SetPoint("TOPLEFT", strip, "BOTTOMLEFT", 0, 0)
+	sep:SetPoint("TOPRIGHT", strip, "BOTTOMRIGHT", 0, 0)
+	sep:SetHeight(1)
+	sep:SetColorTexture(C.border[1], C.border[2], C.border[3], 1)
+	return bg
+end
+
+-- Rubrik: vit text med en blå linje under som tonar ut. Med w och h: en ruta med titelrad bakom rubriken
+-- och det som ligger under den (fs.panel; höjden kan sättas om efteråt med fs.panel:SetHeight).
+function UI.Header(parent, text, w, h)
 	local fs = parent:CreateFontString(nil, "OVERLAY", T.Font("FarseerFontHeader"))
 	fs:SetText(text or "")
 	fs:SetJustifyH("LEFT")
+	if w and h then
+		fs.panel = panelBehind(parent, fs, w, h)
+		return fs
+	end
 	local line = parent:CreateTexture(nil, "ARTWORK")
 	line:SetPoint("TOPLEFT", fs, "BOTTOMLEFT", 0, -3)
 	line:SetSize(220, 1)
@@ -53,6 +101,62 @@ function UI.Header(parent, text)
 		line:SetColorTexture(C.accent[1], C.accent[2], C.accent[3], 0.6)
 	end
 	fs.line = line
+	return fs
+end
+
+-- Kort: en ruta med titelrad (blå markering till vänster, toning åt höger). Innehållet läggs under
+-- titeln, enklast med UI.Stack. Valfri text till höger i titelraden (card.note).
+UI.CARD_TOP = 34   -- avstånd från kortets överkant till första raden
+function UI.Card(parent, title, w, h)
+	local f = UI.Box(parent, w, h)
+	local strip = f:CreateTexture(nil, "BORDER")
+	strip:SetPoint("TOPLEFT", 1, -1)
+	strip:SetPoint("TOPRIGHT", -1, -1)
+	strip:SetHeight(25)
+	strip:SetColorTexture(1, 1, 1, 1)
+	if not T.Gradient(strip, "HORIZONTAL", { C.accent[1], C.accent[2], C.accent[3], 0.2 }, { C.accent[1], C.accent[2], C.accent[3], 0.02 }) then
+		strip:SetColorTexture(C.panelHi[1], C.panelHi[2], C.panelHi[3], 1)
+	end
+	local mark = f:CreateTexture(nil, "ARTWORK")
+	mark:SetPoint("TOPLEFT", 1, -1)
+	mark:SetSize(3, 25)
+	mark:SetColorTexture(C.accent[1], C.accent[2], C.accent[3], 1)
+	local line = f:CreateTexture(nil, "ARTWORK")
+	line:SetPoint("TOPLEFT", strip, "BOTTOMLEFT", 0, 0)
+	line:SetPoint("TOPRIGHT", strip, "BOTTOMRIGHT", 0, 0)
+	line:SetHeight(1)
+	line:SetColorTexture(C.border[1], C.border[2], C.border[3], 1)
+	f.title = f:CreateFontString(nil, "OVERLAY", T.Font("FarseerFontHeader"))
+	f.title:SetPoint("LEFT", strip, "LEFT", 12, 0)
+	f.title:SetText(title or "")
+	f.note = f:CreateFontString(nil, "OVERLAY", T.Font("FarseerFontDim"))
+	f.note:SetPoint("RIGHT", strip, "RIGHT", -10, 0)
+	f.note:SetJustifyH("RIGHT")
+	f.strip = strip
+	return f
+end
+
+-- Lägger kontroller under varandra från (x, y) i en ram: s:Add(kontroll, höjd, indrag)
+function UI.Stack(parent, x, y)
+	local s = { y = y or -UI.CARD_TOP, x = x or 10 }
+	function s:Add(w, h, dx)
+		w:ClearAllPoints()
+		w:SetPoint("TOPLEFT", parent, "TOPLEFT", self.x + (dx or 0), self.y)
+		self.y = self.y - (h or 24)
+		return w
+	end
+	function s:Gap(n) self.y = self.y - (n or 8) end
+	return s
+end
+
+-- Dämpad förklarande text med fast bredd
+function UI.Note(parent, text, w)
+	local fs = parent:CreateFontString(nil, "OVERLAY", T.Font("FarseerFontDim"))
+	fs:SetJustifyH("LEFT")
+	fs:SetJustifyV("TOP")
+	if w then fs:SetWidth(w) end
+	pcall(fs.SetSpacing, fs, 2)
+	fs:SetText(text or "")
 	return fs
 end
 
@@ -101,6 +205,17 @@ function UI.Button(parent, text, w, h, onClick, tip)
 	return b
 end
 
+-- Huvudknapp: blå fyllning, för det viktigaste valet i en ruta (klassiskt utseende: vanlig knapp)
+function UI.PrimaryButton(parent, text, w, h, onClick, tip)
+	local b = UI.Button(parent, text, w, h, onClick, tip)
+	if not T.Classic() then
+		T.Skin(b, { C.accent[1] * 0.42, C.accent[2] * 0.42, C.accent[3] * 0.5 }, C.accent)
+		local fs = b.GetFontString and b:GetFontString()
+		if fs then fs:SetTextColor(1, 1, 1) end
+	end
+	return b
+end
+
 -- Liten ikonknapp (t.ex. stäng): bara symbol, färgad hover
 function UI.IconButton(parent, size, symbol, onClick, hover)
 	local b = CreateFrame("Button", nil, parent)
@@ -143,11 +258,26 @@ function UI.Check(parent, label, get, set, tip)
 	edges[3]:SetPoint("TOPLEFT", box, "TOPLEFT"); edges[3]:SetPoint("BOTTOMLEFT", box, "BOTTOMLEFT"); edges[3]:SetWidth(1)
 	edges[4]:SetPoint("TOPRIGHT", box, "TOPRIGHT"); edges[4]:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT"); edges[4]:SetWidth(1)
 	cb.edges = edges
+	-- Ikryssad: blå fyllning med en vit bock
+	local fill = cb:CreateTexture(nil, "ARTWORK")
+	fill:SetPoint("TOPLEFT", box, "TOPLEFT", 1, -1)
+	fill:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -1, 1)
+	fill:SetColorTexture(C.accent[1] * 0.85, C.accent[2] * 0.85, C.accent[3] * 0.9, 1)
+	cb.fill = fill
 	local ck = cb:CreateTexture(nil, "OVERLAY")
-	ck:SetPoint("TOPLEFT", box, "TOPLEFT", 3, -3)
-	ck:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -3, 3)
-	ck:SetColorTexture(C.accent[1], C.accent[2], C.accent[3], 1)
+	ck:SetSize(20, 20)
+	ck:SetPoint("CENTER", box, "CENTER", 0, 0)
+	ck:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+	pcall(ck.SetDesaturated, ck, true)
+	ck:SetVertexColor(1, 1, 1)
 	cb:SetCheckedTexture(ck)
+	local function paint(self)
+		local on = self:GetChecked() and true or false
+		fill:SetShown(on)
+		local e = on and C.accent or C.borderHi
+		for _, t in ipairs(edges) do t:SetColorTexture(e[1], e[2], e[3], 1) end
+	end
+	cb.Paint = paint
 	local hl = cb:CreateTexture(nil, "HIGHLIGHT")
 	hl:SetPoint("TOPLEFT", box, "TOPLEFT", 1, -1)
 	hl:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -1, 1)
@@ -160,10 +290,15 @@ function UI.Check(parent, label, get, set, tip)
 	if w <= 0 then w = 200 end
 	pcall(cb.SetHitRectInsets, cb, 0, -(w + 10), 0, 0)
 	cb:SetScript("OnClick", function(self)
-		set(self:GetChecked() and true or false)
-		PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or 856)
+		local on = self:GetChecked() and true or false
+		paint(self)
+		set(on)
+		PlaySound(SOUNDKIT and (on and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF) or 856)
 	end)
-	cb.Refresh = function(self) self:SetChecked(get() and true or false) end
+	cb.Refresh = function(self)
+		self:SetChecked(get() and true or false)
+		paint(self)
+	end
 	cb:SetScript("OnEnter", function(self)
 		fs:SetTextColor(1, 1, 1)
 		if tip then tipOn(self, label, tip) end
@@ -278,12 +413,19 @@ function UI.Stepper(parent, label, min, max, step, get, set, fmt, tip)
 		f:SetScript("OnEnter", function(self) tipOn(self, label, tip) end)
 		f:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	end
-	local l = UI.Label(f, label)
-	l:SetPoint("LEFT", 0, 0)
-	l:SetWidth(150)
 	local pill = CreateFrame("Frame", nil, f, "BackdropTemplate")
 	pill:SetSize(96, 22)
-	pill:SetPoint("LEFT", l, "RIGHT", 4, 0)
+	-- Utan etikett (tabeller): bara själva stegaren
+	if label and label ~= "" then
+		local l = UI.Label(f, label)
+		l:SetPoint("LEFT", 0, 0)
+		l:SetWidth(150)
+		f.label = l
+		pill:SetPoint("LEFT", l, "RIGHT", 4, 0)
+	else
+		f:SetSize(96, 24)
+		pill:SetPoint("LEFT", 0, 0)
+	end
 	T.Skin(pill, C.input, C.borderHi)
 	local minus = UI.Button(pill, "–", 22, 22)
 	minus:SetPoint("LEFT", 0, 0)

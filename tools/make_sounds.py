@@ -4,6 +4,7 @@
   ShieldLost.ogg  skölden föll av (två fallande toner)
   Proc.ogg        Clearcasting (kort ljus dubbelton)
   Stack.ogg       ny Maelstrom-stack (mjukt tick)
+  Ready.ogg       en stor cooldown är redo igen (två stigande toner)
 
 Spelet spelar ljuden självt när buffen ändras (C_UnitAuras.AddAuraSound), även i strid, och den vägen
 tar bara en ljudfil, inte spelets SOUNDKIT. Kör:  python tools/make_sounds.py   (kräver numpy och soundfile)
@@ -56,9 +57,15 @@ def stack():
     return mix(0.22, [(0.00, 880.0, 0.2, 22.0)], 0.4)
 
 
+def ready():
+    """Två stigande toner (D5, A5): redo igen."""
+    return mix(0.7, [(0.00, 587.33, 0.45, 8.0), (0.13, 880.0, 0.55, 7.0)], 0.55)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
-    for name, wave in (("Received", received()), ("ShieldLost", shield_lost()), ("Proc", proc()), ("Stack", stack())):
+    for name, wave in (("Received", received()), ("ShieldLost", shield_lost()), ("Proc", proc()), ("Stack", stack()),
+                       ("Ready", ready())):
         path = os.path.join(OUT, name + ".ogg")
         sf.write(path, wave.astype(np.float32), RATE, format="OGG", subtype="VORBIS")
         print(path)

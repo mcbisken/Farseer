@@ -12,9 +12,10 @@ end
 
 -- En kolumn: rader läggs under varandra (y räknas uppifrån), checkboxar, stegare, rubriker och text
 local function column(p, x, header, rows, track)
-	local h = UI.Header(p, header)
-	h:SetPoint("TOPLEFT", p, "TOPLEFT", x, -4)
-	local y = -28
+	-- Rutan bakom kolumnen får sin höjd när raderna är lagda
+	local h = UI.Header(p, header, x < 400 and 458 or 410, 40)
+	h:SetPoint("TOPLEFT", p, "TOPLEFT", x + 4, -7)
+	local y = -30
 	for _, r in ipairs(rows) do
 		local w
 		if r.dropdown then
@@ -66,6 +67,7 @@ local function column(p, x, header, rows, track)
 			y = y - 24
 		end
 	end
+	if h.panel then h.panel:SetHeight(-y + 8) end
 end
 
 -- Varje flik har sin egen lista med widgets som uppdateras när fliken visas

@@ -9,7 +9,8 @@ local OP = ns.module("Options")
 
 local SIDE = 188            -- sidomenyns bredd
 local TOP = 52              -- titelradens höjd
-local BODY_W, BODY_H = 876, 548
+local BODY_W, BODY_H = 876, 572
+local TAB_H, TAB_STEP, GROUP_STEP = 22, 23, 20
 local W, H = SIDE + BODY_W + 28, TOP + BODY_H + 28
 local main
 local tabs, tabButtons = {}, {}
@@ -17,15 +18,17 @@ local current
 
 -- Grupper och ikoner i sidomenyn (flikar som inte står här hamnar sist under "More")
 local GROUPS = {
-	{ "General", { "overview", "settings", "supplies", "profiles", "test" } },
+	{ "General", { "overview", "settings", "layout", "supplies", "profiles", "test" } },
 	{ "Totems", { "situations", "advisor", "raid" } },
-	{ "Combat", { "combat", "procs", "character", "alerts", "healing" } },
+	{ "Combat", { "combat", "rotation", "procs", "character", "alerts", "healing" } },
 	{ "Setup", { "macros", "bindings" } },
 	{ "Progress", { "leveling", "t05", "bis" } },
 }
 local ICONS = {
 	overview = "Interface\\Icons\\INV_Misc_Book_09",
 	settings = "Interface\\Icons\\INV_Misc_Gear_01",
+	layout = "Interface\\Icons\\INV_Misc_EngGizmos_17",
+	rotation = "Interface\\Icons\\Ability_Shaman_Stormstrike",
 	supplies = "Interface\\Icons\\INV_Misc_Bag_08",
 	character = "Interface\\Icons\\Spell_Nature_Lightning",
 	profiles = "Interface\\Icons\\INV_Misc_Note_02",
@@ -44,6 +47,42 @@ local ICONS = {
 	bis = "Interface\\Icons\\INV_Misc_Bag_10",
 }
 UI.TAB_ICONS = ICONS
+
+-- En rad under flikens namn i titelraden: vad fliken är till för
+local DESC = {
+	overview = "Status, one-click setup and quick actions",
+	settings = "General options, reminders and maintenance",
+	layout = "Every Farseer frame: show, scale, size and position",
+	supplies = "Water, Ankhs, potions, totem items and repairs",
+	profiles = "Save, load and share your whole setup",
+	test = "Checklist for testing Farseer in the game",
+	situations = "Totem sets for each situation, PvE and PvP",
+	advisor = "Warnings that tell you which totem is needed",
+	raid = "Who drops what: totem assignments for the raid",
+	combat = "Cooldown HUD, range, timers and equipment sets",
+	rotation = "Next spell suggestion and sounds when cooldowns are ready",
+	procs = "Maelstrom, Windfury and other procs",
+	character = "What is drawn around your character",
+	alerts = "Combat alerts, boss mods and totem alerts",
+	healing = "Click-casting and downranking",
+	macros = "Macros from templates, and your own",
+	bindings = "Keybind templates and key binding mode",
+	leveling = "Trainer, checklist and hit caps",
+	t05 = "Tier 0.5 quest chain progress",
+	bis = "Best in slot lists per spec and phase",
+}
+UI.TAB_DESC = DESC
+
+-- Titelradens knapp och sidomenyns fot följer läget (låst/upplåst, PvE/PvP)
+local function updateChrome()
+	if not main then return end
+	local locked = ns.char.locked ~= false
+	main.lock:SetText(locked and "Unlock frames" or "Lock frames")
+	if locked then main.lock:UnlockHighlight() else main.lock:LockHighlight() end
+	local mode = ns.Bars and ns.Bars:Mode() or "PVE"
+	main.status:SetText((mode == "PVP" and "|cffff6060PvP|r" or "|cff60ff60PvE|r") .. " mode  ·  frames "
+		.. (locked and "locked" or "|cffffd100unlocked|r"))
+end
 
 -- Flikmoduler registrerar sig här: build(panel) en gång, refresh(panel) varje gång fliken visas
 function UI.AddTab(id, title, build, refresh)
@@ -81,6 +120,7 @@ local function selectTab(id)
 		paintTab(b, sel, false)
 		if sel then
 			main.crumb:SetText(t.title)
+			main.desc:SetText(DESC[t.id] or "")
 			if sel and t.refresh then
 				local ok, err = pcall(t.refresh, t.panel)
 				if not ok then ns.report(err) end
@@ -88,6 +128,7 @@ local function selectTab(id)
 		end
 	end
 	current = id
+	updateChrome()
 end
 UI.SelectTab = selectTab
 
@@ -125,7 +166,7 @@ end
 
 local function makeTab(parent, i, t)
 	local b = CreateFrame("Button", nil, parent)
-	b:SetSize(SIDE - 16, 24)
+	b:SetSize(SIDE - 16, TAB_H)
 	b.sel = b:CreateTexture(nil, "BACKGROUND")
 	b.sel:SetAllPoints()
 	b.sel:SetColorTexture(C.accent[1], C.accent[2], C.accent[3], 0.14)
@@ -159,7 +200,7 @@ end
 local function build()
 	main = CreateFrame("Frame", "FarseerOptions", UIParent, "BackdropTemplate")
 	main:SetSize(W, H)
-	main:SetPoint("CENTER")
+	OP:ApplyWindow()
 	main:SetFrameStrata("DIALOG")
 	main:SetToplevel(true)
 	main:SetClampedToScreen(true)
@@ -177,7 +218,13 @@ local function build()
 	bar:EnableMouse(true)
 	bar:RegisterForDrag("LeftButton")
 	bar:SetScript("OnDragStart", function() main:StartMoving() end)
-	bar:SetScript("OnDragStop", function() main:StopMovingOrSizing() end)
+	bar:SetScript("OnDragStop", function()
+		main:StopMovingOrSizing()
+		-- Fönstret öppnas där du lade det
+		local p, _, rp, x, y = main:GetPoint()
+		local w = ns.db.window
+		if p and type(x) == "number" and type(y) == "number" then w.point, w.relPoint, w.x, w.y = p, rp, x, y end
+	end)
 	local barBg = bar:CreateTexture(nil, "BACKGROUND")
 	barBg:SetAllPoints()
 	barBg:SetColorTexture(1, 1, 1, 1)
@@ -218,13 +265,27 @@ local function build()
 	local vw = tonumber(ver:GetStringWidth()) or 40
 	pill:SetSize(math.max(40, vw + 14), 18)
 	pill:SetPoint("LEFT", title, "RIGHT", 10, 0)
-	-- Var du är: flikens namn till höger
-	main.crumb = bar:CreateFontString(nil, "OVERLAY", T.Font("FarseerFontHeader"))
-	main.crumb:SetPoint("RIGHT", bar, "RIGHT", -52, 0)
-	main.crumb:SetTextColor(C.dim[1], C.dim[2], C.dim[3])
-
 	local close = UI.IconButton(bar, 28, "×", function() main:Hide() end, C.bad)
 	close:SetPoint("RIGHT", -12, 0)
+	-- Snabbknappar: tangentläget och lås upp/lås ramarna
+	local keys = UI.Button(bar, "Keybind mode", 104, 22, function()
+		-- Fönstret ligger över barerna: stäng det, annars binds tangenter till knappar som ligger under det
+		if not ns.KeyMode:Active() and not InCombatLockdown() then OP:Hide() end
+		ns.KeyMode:Toggle()
+	end, "Hover any Farseer button and press a key to bind it. Escape is done. Also /farseer kb.")
+	keys:SetPoint("RIGHT", close, "LEFT", -10, 0)
+	main.lock = UI.Button(bar, "Unlock frames", 112, 22, function()
+		ns.setLocked(not ns.char.locked)
+		updateChrome()
+	end, "Unlocked: drag any Farseer frame to move it. Lock again when you are done.")
+	main.lock:SetPoint("RIGHT", keys, "LEFT", -6, 0)
+	-- Var du är: flikens namn och en rad om vad den gör
+	main.crumb = bar:CreateFontString(nil, "OVERLAY", T.Font("FarseerFontHeader"))
+	main.crumb:SetPoint("BOTTOMRIGHT", main.lock, "LEFT", -16, 1)
+	main.crumb:SetJustifyH("RIGHT")
+	main.desc = bar:CreateFontString(nil, "OVERLAY", T.Font("FarseerFontDim"))
+	main.desc:SetPoint("TOPRIGHT", main.lock, "LEFT", -16, -2)
+	main.desc:SetJustifyH("RIGHT")
 
 	-- Sidomeny
 	local side = CreateFrame("Frame", nil, main)
@@ -246,19 +307,29 @@ local function build()
 			local g = side:CreateFontString(nil, "OVERLAY", T.Font("FarseerFontGroup"))
 			g:SetPoint("TOPLEFT", side, "TOPLEFT", 20, y - 6)
 			g:SetText(string.upper(row.group))
-			y = y - 20
+			-- Tunn linje efter gruppnamnet
+			local gl = side:CreateTexture(nil, "ARTWORK")
+			gl:SetPoint("LEFT", g, "RIGHT", 8, 0)
+			gl:SetPoint("RIGHT", side, "RIGHT", -12, 0)
+			gl:SetHeight(1)
+			gl:SetColorTexture(C.border[1], C.border[2], C.border[3], 0.8)
+			y = y - GROUP_STEP
 		else
 			local b = makeTab(side, row.index, tabs[row.index])
 			b:SetPoint("TOPLEFT", side, "TOPLEFT", 8, y)
-			y = y - 25
+			y = y - TAB_STEP
 		end
 	end
 
 	-- Fot i sidomenyn
-	local foot = side:CreateFontString(nil, "OVERLAY", T.Font("FarseerFontGroup"))
-	foot:SetPoint("BOTTOMLEFT", side, "BOTTOMLEFT", 20, 10)
-	foot:SetJustifyH("LEFT")
-	foot:SetText("/farseer  ·  kb  ·  setup  ·  report")
+	local footLine = side:CreateTexture(nil, "ARTWORK")
+	footLine:SetPoint("BOTTOMLEFT", side, "BOTTOMLEFT", 12, 26)
+	footLine:SetPoint("BOTTOMRIGHT", side, "BOTTOMRIGHT", -12, 26)
+	footLine:SetHeight(1)
+	footLine:SetColorTexture(C.border[1], C.border[2], C.border[3], 0.8)
+	main.status = side:CreateFontString(nil, "OVERLAY", T.Font("FarseerFontGroup"))
+	main.status:SetPoint("BOTTOMLEFT", side, "BOTTOMLEFT", 20, 9)
+	main.status:SetJustifyH("LEFT")
 
 	-- Flikarnas yta
 	main.body = CreateFrame("Frame", nil, main)
@@ -285,6 +356,26 @@ local function build()
 	end)
 	main:Hide()
 end
+
+-- Fönstrets skala och plats (ns.db.window): där du lade det senast, annars mitt på skärmen
+function OP:ApplyWindow()
+	if not main then return end
+	local w = ns.db.window
+	local scale = tonumber(w.scale) or 1
+	main:SetScale(math.min(1.5, math.max(0.6, scale)))
+	main:ClearAllPoints()
+	if w.point and type(w.x) == "number" and type(w.y) == "number" then
+		main:SetPoint(w.point, UIParent, w.relPoint or w.point, w.x, w.y)
+	else
+		main:SetPoint("CENTER")
+	end
+end
+function OP:ResetWindow()
+	local w = ns.db.window
+	w.point, w.relPoint, w.x, w.y = nil, nil, nil, nil
+	self:ApplyWindow()
+end
+function OP:Frame() return main end
 
 function OP:Toggle(tab)
 	if not main then build() end
@@ -377,17 +468,116 @@ end
 function OP:RegisterSettings()
 	if not (Settings and Settings.RegisterCanvasLayoutCategory) then return end
 	local panel = CreateFrame("Frame")
+	local function leave(fn)
+		return function()
+			if InCombatLockdown() then ns.print("not in combat.") return end
+			if SettingsPanel and SettingsPanel.Close then pcall(SettingsPanel.Close, SettingsPanel, true) end
+			fn()
+		end
+	end
+	local iconFrame = CreateFrame("Frame", nil, panel)
+	iconFrame:SetSize(44, 44)
+	iconFrame:SetPoint("TOPLEFT", 16, -16)
+	local icon = iconFrame:CreateTexture(nil, "ARTWORK")
+	icon:SetPoint("TOPLEFT", 1, -1)
+	icon:SetPoint("BOTTOMRIGHT", -1, 1)
+	icon:SetTexture("Interface\\Icons\\Spell_Nature_BloodLust")
+	icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	T.Border(iconFrame, { C.accent[1], C.accent[2], C.accent[3], 0.9 }, "OVERLAY", 0)
 	local t = UI.Label(panel, "Farseer", "GameFontNormalHuge", { 0.2, 0.6, 1 })
-	t:SetPoint("TOPLEFT", 16, -16)
-	local d = UI.Label(panel, "All settings are in Farseer's own window.")
-	d:SetPoint("TOPLEFT", t, "BOTTOMLEFT", 0, -8)
-	local b = UI.Button(panel, "Open Farseer", 160, 26, function()
-		if SettingsPanel and SettingsPanel.Close then pcall(SettingsPanel.Close, SettingsPanel, true) end
-		OP:Open()
-	end)
-	b:SetPoint("TOPLEFT", d, "BOTTOMLEFT", 0, -12)
+	t:SetPoint("TOPLEFT", iconFrame, "TOPRIGHT", 12, -2)
+	local v = UI.Label(panel, "Shaman toolkit for WoW: Forever  ·  v" .. tostring(ns.VERSION), "GameFontHighlightSmall")
+	v:SetPoint("BOTTOMLEFT", iconFrame, "BOTTOMRIGHT", 12, 2)
+	local d = UI.Label(panel, "All settings are in Farseer's own window. Open it from here, from the minimap icon, "
+		.. "from the Esc menu or with /farseer.")
+	d:SetPoint("TOPLEFT", iconFrame, "BOTTOMLEFT", 0, -14)
+	d:SetWidth(520)
+	local b = UI.PrimaryButton(panel, "Open Farseer", 160, 28, leave(function() OP:Open() end))
+	b:SetPoint("TOPLEFT", d, "BOTTOMLEFT", 0, -14)
+	local kb = UI.Button(panel, "Keybind mode", 130, 28, leave(function() ns.KeyMode:Toggle() end),
+		"Hover any Farseer button and press a key to bind it. Escape is done.")
+	kb:SetPoint("LEFT", b, "RIGHT", 8, 0)
+	local lk = UI.Button(panel, "Unlock / lock frames", 160, 28, leave(function() ns.setLocked(not ns.char.locked) end),
+		"Unlocked: drag any Farseer frame to move it.")
+	lk:SetPoint("LEFT", kb, "RIGHT", 8, 0)
+	local cmds = UI.Label(panel, "|cffffd100/farseer|r  open this window\n|cffffd100/farseer kb|r  keybind mode\n"
+		.. "|cffffd100/farseer lock|r  unlock or lock the frames\n|cffffd100/farseer setup|r  the first-time questions again\n"
+		.. "|cffffd100/farseer report|r  a report to copy when something looks wrong\n|cffffd100/farseer help|r  every command",
+		"GameFontHighlightSmall")
+	cmds:SetPoint("TOPLEFT", b, "BOTTOMLEFT", 0, -18)
+	pcall(cmds.SetSpacing, cmds, 4)
 	local ok, cat = pcall(Settings.RegisterCanvasLayoutCategory, panel, "Farseer")
 	if ok and cat then pcall(Settings.RegisterAddOnCategory, cat) end
+end
+
+---------------------------------------------------------------------------------------------------
+-- Esc-menyn: en Farseer-knapp. Menyn bygger om sina knappar varje gång den visas (InitButtons), så
+-- knappen läggs till efteråt och flyttas till före Logout-sektionen (annars hamnar den under
+-- "Return to Game"). Äldre meny utan InitButtons: en egen knapp under menyn.
+---------------------------------------------------------------------------------------------------
+local menuHooked, menuOwn
+local function openFromMenu()
+	PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION or 852)
+	local menu = rawget(_G, "GameMenuFrame")
+	if menu and HideUIPanel then pcall(HideUIPanel, menu) end
+	OP:Open()
+end
+OP.OpenFromMenu = openFromMenu
+
+local function addMenuButton(menu)
+	if ns.db.gameMenu == false then return end
+	local list = menu.buttons
+	local n = type(list) == "table" and #list or 0
+	local b = menu:AddButton("|cff3da5ffFarseer|r", openFromMenu)
+	if not b then return end
+	OP.menuButton = b
+	if n == 0 or type(b.layoutIndex) ~= "number" then return end
+	-- Logout är första knappen i den sista sektionen före "Return to Game"
+	local stop = n
+	if menu.closeButton then
+		for i = n, 1, -1 do
+			if list[i] == menu.closeButton then stop = i - 1 break end
+		end
+	end
+	local first
+	for i = stop, 1, -1 do
+		if list[i].topPadding then first = list[i] break end
+	end
+	local at = first and first.layoutIndex
+	if type(at) ~= "number" then return end
+	for i = 1, n do
+		local x = list[i]
+		if type(x.layoutIndex) == "number" and x.layoutIndex >= at then x.layoutIndex = x.layoutIndex + 1 end
+	end
+	b.layoutIndex = at
+	b.topPadding = nil
+	if menu.MarkDirty then pcall(menu.MarkDirty, menu) end
+end
+
+function OP:HookGameMenu()
+	local menu = rawget(_G, "GameMenuFrame")
+	if menuHooked or type(menu) ~= "table" then return menuHooked == true end
+	menuHooked = true
+	if type(menu.InitButtons) == "function" and type(menu.AddButton) == "function" and hooksecurefunc then
+		hooksecurefunc(menu, "InitButtons", function(self)
+			local ok, err = pcall(addMenuButton, self)
+			if not ok then ns.report(err) end
+		end)
+	else
+		menuOwn = UI.Button(menu, "Farseer", 150, 24, openFromMenu)
+		menuOwn:SetPoint("TOP", menu, "BOTTOM", 0, -4)
+		menuOwn:SetShown(ns.db.gameMenu ~= false)
+		if menu.HookScript then
+			menu:HookScript("OnShow", function() menuOwn:SetShown(ns.db.gameMenu ~= false) end)
+		end
+		OP.menuButton = menuOwn
+	end
+	return true
+end
+
+function OP:SetGameMenu(on)
+	ns.db.gameMenu = on and true or false
+	if menuOwn then menuOwn:SetShown(on and true or false) end
 end
 
 function Farseer_OnCompartmentClick(_, button)
@@ -412,6 +602,10 @@ function Farseer_OnCompartmentLeave() GameTooltip:Hide() end
 function OP:OnLogin()
 	self:BuildMinimap()
 	self:RegisterSettings()
+	-- Esc-menyn kan laddas senare än Farseer
+	if not self:HookGameMenu() then
+		ns.on("ADDON_LOADED", function() OP:HookGameMenu() end)
+	end
 	-- Den öppna fliken visar annars gamla värden efter en laddad profil, ett spec-byte eller lås/lås upp
 	for _, msg in ipairs({ "MODE_CHANGED", "PROFILE_LOADED", "SPEC_CHANGED", "LOCK_CHANGED" }) do
 		ns.listen(msg, function() UI.RefreshCurrent() end)

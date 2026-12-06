@@ -462,7 +462,7 @@ ns.DEFAULTS = {
 		},
 		custom = {},              -- egna makron: { name, body, perChar }
 		macroWritten = {},        -- [makronamn] = texten Farseer skrev (annan text i spelet = du har ändrat den)
-		alert = { point = "TOP", x = 0, y = -160, scale = 1, sound = true,
+		alert = { point = "TOP", x = 0, y = -160, scale = 1,
 			mode = "always",          -- var varningar visas: always / group / instance / off
 			quietInfo = true,         -- inget ljud för upplysningar (totem dog/gick ut, purge ...)
 			speak = "off",            -- läs upp varningar: off / critical / advice (råd + kritiska)
@@ -472,6 +472,8 @@ ns.DEFAULTS = {
 		fearMobsRemoved = {},
 		bossRules = {},           -- egna: [lowername] = { name = "...", totem = "..." }
 		minimap = true,
+		gameMenu = true,          -- Farseer-knapp i Esc-menyn
+		window = { scale = 1 },   -- inställningsfönstret: skala och var du lade det (point, x, y)
 		classicUI = false,        -- Blizzards knappar/typsnitt i stället för Farseers tema (gäller efter /reload)
 		testlist = {},            -- testlistan: [id] = "ok" / "bad" (Data/TestPlan.lua)
 		profiles = {},            -- sparade profiler: [namn] = ögonblicksbild (Modules/Profiles.lua)
@@ -492,7 +494,12 @@ ns.DEFAULTS = {
 			gear = { point = "BOTTOM", x = -260, y = 262, scale = 1, show = true, size = 28 },
 			procs = { point = "BOTTOM", x = 0, y = 392, scale = 1, show = true, size = 36 },
 			rez = { point = "BOTTOM", x = 260, y = 262, scale = 1, show = true, size = 34 },
+			next = { point = "CENTER", x = 0, y = 120, scale = 1, show = true, size = 46 },
 		},
+		-- Nästa spell (Modules/NextSpell.lua): spec = "auto" följer talangerna
+		nextSpell = { spec = "auto", totem = true, aoe = true, cooldowns = false, key = true, label = false },
+		-- Ljud när en stor cooldown blir redo igen (Modules/ReadySound.lua): [spell] = false stänger av en
+		readySound = { on = true, spells = {} },
 		fade = { enabled = false, alpha = 0.35 },   -- tona ned totembarerna utanför strid (musen över = full)
 		counterTotems = {
 			"Tremor Totem", "Poison Cleansing Totem", "Disease Cleansing Totem", "Grounding Totem",

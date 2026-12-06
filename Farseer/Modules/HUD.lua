@@ -330,6 +330,17 @@ local function inRange(spell)
 end
 HU.InRange = inRange
 
+-- Sekunder kvar av din Flame Shock på ditt target enligt egen klocka (0 = ingen eller ett annat mål)
+function HU:FlameLeft(now)
+	if not flame then return 0 end
+	local left = flame.start + flame.dur - (now or GetTime())
+	if left <= 0 then return 0 end
+	local tg = ns.get(UnitGUID, "target")
+	if flame.guid and tg and tg ~= flame.guid then return 0 end
+	if flame.name and ns.get(UnitName, "target") ~= flame.name then return 0 end
+	return left
+end
+
 local function hostileTarget()
 	return ns.get(UnitExists, "target") == true and ns.get(UnitCanAttack, "player", "target") == true
 		and ns.get(UnitIsDeadOrGhost, "target") ~= true

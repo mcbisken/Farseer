@@ -14,8 +14,8 @@ local function build(p)
 	local bar = ns.char.bars.hud
 
 	-- Vänster: HUD
-	local hh = UI.Header(p, "Combat HUD")
-	hh:SetPoint("TOPLEFT", 4, -4)
+	local hh = UI.Header(p, "Combat HUD", 458, 532)
+	hh:SetPoint("TOPLEFT", 8, -7)
 	local rows = {
 		{ "Show HUD", function() return bar.show end, function(v) bar.show = v; hudChanged() end,
 			"Cooldowns, range and timers above your bars. Move it by unlocking (minimap icon, right-click)." },
@@ -44,7 +44,7 @@ local function build(p)
 	local last = hh
 	for i, r in ipairs(rows) do
 		local cb = track(UI.Check(p, r[1], r[2], r[3], r[4]))
-		cb:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, i == 1 and -6 or 2)
+		cb:SetPoint("TOPLEFT", last, "BOTTOMLEFT", i == 1 and -4 or 0, i == 1 and -10 or 2)
 		last = cb
 	end
 	local size = track(UI.Stepper(p, "Icon size", 18, 56, 2, function() return bar.size or 30 end,
@@ -71,13 +71,13 @@ local function build(p)
 
 	-- Höger: totemvarningar och utrustning
 	local x = 470
-	local th = UI.Header(p, "Totems")
-	th:SetPoint("TOPLEFT", p, "TOPLEFT", x, -4)
+	local th = UI.Header(p, "Totems", 410, 142)
+	th:SetPoint("TOPLEFT", p, "TOPLEFT", x + 4, -7)
 	local ta = ns.char.totemAlerts
 	local t1 = track(UI.Check(p, "Warn when a totem dies early", function() return ta.death end,
 		function(v) ta.death = v end, "E.g. when Grounding Totem eats a spell or the enemy destroys Tremor. "
 			.. "Not when it expires on its own, or when you replace or remove it."))
-	t1:SetPoint("TOPLEFT", th, "BOTTOMLEFT", 0, -6)
+	t1:SetPoint("TOPLEFT", th, "BOTTOMLEFT", -4, -10)
 	local t2 = track(UI.Check(p, "...for all totems (not just key ones)", function() return ta.allTotems end,
 		function(v) ta.allTotems = v end, "Otherwise: Grounding, Tremor, Earthbind, Cleansing, Windfury, Mana Spring, "
 			.. "Healing Stream, Strength of Earth, Grace of Air."))
@@ -90,13 +90,13 @@ local function build(p)
 	tinfo:SetPoint("TOPLEFT", t3, "BOTTOMLEFT", 4, -4)
 	tinfo:SetWidth(380)
 
-	local gh = UI.Header(p, "Equipment sets")
-	gh:SetPoint("TOPLEFT", tinfo, "BOTTOMLEFT", -4, -16)
+	local gh = UI.Header(p, "Equipment sets", 410, 262)
+	gh:SetPoint("TOPLEFT", th, "TOPLEFT", 0, -152)
 	local g = ns.char.gear
 	local gbar = ns.char.bars.gear
 	local g1 = track(UI.Check(p, "Show buttons for my sets", function() return gbar.show end,
 		function(v) gbar.show = v; ns.Gear:Layout() end, "You create the sets in the game's Equipment Manager (character window)."))
-	g1:SetPoint("TOPLEFT", gh, "BOTTOMLEFT", 0, -6)
+	g1:SetPoint("TOPLEFT", gh, "BOTTOMLEFT", -4, -10)
 	local g2 = track(UI.Check(p, "Swap set automatically on PvE/PvP switch", function() return g.auto end,
 		function(v) g.auto = v end, "If you are in combat, the swap happens when combat ends."))
 	g2:SetPoint("TOPLEFT", g1, "BOTTOMLEFT", 0, 2)

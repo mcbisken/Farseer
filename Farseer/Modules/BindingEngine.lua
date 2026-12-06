@@ -7,6 +7,7 @@ local byId = {}
 function BE:OnLoad()
 	for _, p in ipairs(ns.BINDING_PRESETS) do byId[p.id] = p end
 	ns.char.bindBackup = ns.char.bindBackup or {}
+	ns.char.bindSet = ns.char.bindSet or {}   -- [tangent] = det Farseer band den till (för Restore)
 end
 function BE:Preset(id) return byId[id] end
 
@@ -194,7 +195,10 @@ function BE:Apply(id, opts)
 			kept = kept + 1
 		else
 			if backup[e.key] == nil then backup[e.key] = self:Current(e.key) or "" end
-			if bindOne(e.key, e.b, errors) then count = count + 1 end
+			if bindOne(e.key, e.b, errors) then
+				count = count + 1
+				ns.char.bindSet[e.key] = self:Current(e.key)
+			end
 		end
 	end
 	pcall(SaveBindings, bindingSet())
@@ -203,26 +207,50 @@ function BE:Apply(id, opts)
 	return count, errors, kept
 end
 
--- Återställer alla tangenter som Farseer har ändrat
+-- Ligger Farseers bindning kvar på tangenten? En tangent du har bundit om till något eget efteråt är din.
+-- set = det Farseer band (sparas sedan 2.13); äldre backuper saknar det och bedöms på kommandot.
+function BE:StillOurs(key)
+	local cur = self:Current(key)
+	if cur == nil then return true end   -- tom tangent: inget att skriva över
+	local set = ns.char.bindSet[key]
+	if set ~= nil then return cur == set end
+	return cur:find("^CLICK Farseer") ~= nil or cur:find("^MACRO FS ") ~= nil or cur:find("^SPELL ") ~= nil
+end
+
+-- Återställer tangenterna som Farseer har ändrat. Tangenter du har bundit om själv efteråt lämnas ifred.
+-- Returnerar antal återställda, lista med fel, antal som lämnades.
 function BE:Restore()
-	if InCombatLockdown() then return 0, { "can't change keybinds in combat" } end
-	local n, errors, failed = 0, {}, {}
+	if InCombatLockdown() then return 0, { "can't change keybinds in combat" }, 0 end
+	local n, errors, failed, kept = 0, {}, {}, 0
 	for key, old in pairs(ns.char.bindBackup) do
-		local ok, res
-		if old == "" then ok, res = pcall(SetBinding, key) else ok, res = pcall(SetBinding, key, old) end
-		if ok and res ~= false then
-			n = n + 1
+		if not self:StillOurs(key) then
+			kept = kept + 1
 		else
-			failed[key] = old   -- behålls i backupen så att det går att försöka igen
-			table.insert(errors, key .. ": " .. tostring(res))
+			local ok, res
+			if old == "" then ok, res = pcall(SetBinding, key) else ok, res = pcall(SetBinding, key, old) end
+			if ok and res ~= false then
+				n = n + 1
+			else
+				failed[key] = old   -- behålls i backupen så att det går att försöka igen
+				table.insert(errors, key .. ": " .. tostring(res))
+			end
 		end
 	end
 	wipe(ns.char.bindBackup)
+	wipe(ns.char.bindSet)
 	for k, v in pairs(failed) do ns.char.bindBackup[k] = v end
 	if not next(failed) then ns.char.lastPreset = nil end
 	pcall(SaveBindings, bindingSet())
 	ns.fire("BINDINGS_CHANGED")
-	return n, errors
+	return n, errors, kept
+end
+
+-- Texten efter en återställning (fliken och /farseer restore)
+function BE:RestoreText(n, errors, kept)
+	local s = string.format("%d keys restored.", n or 0)
+	if kept and kept > 0 then s = s .. string.format(" %d left alone (you have rebound them since).", kept) end
+	if errors and #errors > 0 then s = s .. " Not restored (kept for next try): " .. table.concat(errors, "; ") end
+	return s
 end
 
 function BE:HasBackup() return next(ns.char.bindBackup) ~= nil end
