@@ -155,9 +155,9 @@ end
 -- Sanering: en profil kan komma från en text som någon annan har skrivit. Värden därifrån hamnar i
 -- makrotexter, på säkra knappar och i sparad data, så bara det som ser ut som Farseers egen data släpps in:
 -- strängar utan radbrytningar/styrtecken (utom egna makrons text), ändliga tal, fält med samma typ som
--- standardvärdet, och situationer/egna makron/fear-mobs/bossregler med rätt form.
+-- standardvärdet, och situationer/egna makron/fear-mobs/bossregler/fight-påminnelser med rätt form.
 ---------------------------------------------------------------------------------------------------
-local MAX_TEXT, MAX_MACRO = 400, 1023
+local MAX_TEXT, MAX_MACRO, MAX_REMINDERS = 400, 1023, 300
 local POINTS = { TOPLEFT = true, TOP = true, TOPRIGHT = true, LEFT = true, CENTER = true, RIGHT = true,
 	BOTTOMLEFT = true, BOTTOM = true, BOTTOMRIGHT = true }
 
@@ -310,6 +310,15 @@ function PR.Sanitize(p)
 			end
 		end
 	end
+	-- Egna påminnelser under en fight: varje post görs om med rätt fält, typer och gränser
+	if type(p.fightReminders) == "table" then
+		out.fightReminders = {}
+		for _, r in ipairs(p.fightReminders) do
+			if type(r) == "table" and #out.fightReminders < MAX_REMINDERS then
+				table.insert(out.fightReminders, ns.FightReminders.Normalize(r))
+			end
+		end
+	end
 	return out
 end
 
@@ -327,6 +336,7 @@ function PR:Snapshot()
 		custom = ns.copy(ns.db.custom),
 		fearMobs = ns.copy(ns.db.fearMobs),
 		bossRules = ns.copy(ns.db.bossRules),
+		fightReminders = ns.copy(ns.db.fightReminders),
 	}
 end
 
@@ -342,7 +352,8 @@ local function applyInto(dst, src, defaults)
 end
 
 -- opts.charOnly: bara karaktärens inställningar (automatiskt vid spec-byte). Kontots listor (egna makron,
--- fear-mobs, bossregler) byts då inte ut, så det man lagt till efter att profilen sparades finns kvar.
+-- fear-mobs, bossregler, fight-påminnelser) byts då inte ut, så det man lagt till efter att profilen
+-- sparades finns kvar.
 function PR:Apply(p, opts)
 	if type(p) ~= "table" or type(p.char) ~= "table" then return false, "not a Farseer profile" end
 	if InCombatLockdown() then return false, "can't switch profiles in combat" end
@@ -368,7 +379,7 @@ function PR:Apply(p, opts)
 	ns.merge(ns.char, ns.DEFAULTS.char)
 	applyInto(ns.db.macros, p.macros, ns.DEFAULTS.account.macros)
 	if not (opts and opts.charOnly) then
-		for _, k in ipairs({ "custom", "fearMobs", "bossRules" }) do
+		for _, k in ipairs({ "custom", "fearMobs", "bossRules", "fightReminders" }) do
 			if type(p[k]) == "table" then
 				if type(ns.db[k]) == "table" then ns.assign(ns.db[k], p[k]) else ns.db[k] = ns.copy(p[k]) end
 			end

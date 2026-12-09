@@ -1,6 +1,7 @@
 -- DBM/BigWigs: lyser upp Tremor/Cleansing strax innan en boss fearar eller förgiftar, och påminner om
 -- totems/imbue/sköld när en pull-timer startar. Båda addonen kan laddas efter Farseer, så kopplingen
 -- görs vid PLAYER_LOGIN och vid deras ADDON_LOADED. Allt deras anrop går genom pcall.
+-- Samma barer driver också dina egna påminnelser om bossens casts (Modules/FightReminders.lua).
 
 local _, ns = ...
 local BM = ns.module("BossMods")
@@ -117,23 +118,43 @@ end
 ---------------------------------------------------------------------------------------------------
 -- Barer
 ---------------------------------------------------------------------------------------------------
--- Schemalägg varningen `bossLead` sekunder innan baren (som har `seconds` kvar) tar slut
+-- Schemalägg varningarna för en bar som har `seconds` kvar. En bar kan ha två: den inbyggda regeln
+-- (kontratotem, `bossLead` sekunder innan baren tar slut) och dina egna påminnelser
+-- (Modules/FightReminders.lua, var och en med sin ledtid). En egen påminnelse som gäller den här bossen
+-- går före: då visas inte den inbyggda varningen för samma bar.
 function BM:Schedule(id, seconds)
 	local m = meta[id]
 	if not m then return end
 	local c = cfg()
+	local FR = ns.FightReminders
 	token = token + 1
-	local tok = token
 	local lead = tonumber(c and c.bossLead) or 4
-	local delay = math.max(0, seconds - lead)
-	bars[id] = { token = tok, totem = m.rule.totem, delay = delay, ends = GetTime() + seconds }
-	C_Timer.After(delay, function()
-		local b = bars[id]
-		if not b or b.token ~= tok then return end   -- baren stoppades, pausades eller startades om
-		bars[id] = nil
-		if not inCombat() then return end            -- wipe/kill: inga gamla varningar
-		BM:Fire(m.rule, m.label, math.min(lead, seconds))
-	end)
+	if not m.rule then lead = m.own[1].lead end
+	local b = { token = token, totem = m.rule and m.rule.totem, delay = math.max(0, seconds - lead),
+		ends = GetTime() + seconds, waiting = 0 }
+	bars[id] = b
+	local function after(delay, fn)
+		b.waiting = b.waiting + 1
+		C_Timer.After(delay, function()
+			if bars[id] ~= b then return end             -- baren stoppades, pausades eller startades om
+			b.waiting = b.waiting - 1
+			if b.waiting <= 0 then bars[id] = nil end
+			if not inCombat() then return end            -- wipe/kill: inga gamla varningar
+			fn()
+		end)
+	end
+	if m.rule then
+		after(b.delay, function()
+			if b.own or (m.own and FR:Pick(m.own)) then return end   -- din egen påminnelse tar den här baren
+			BM:Fire(m.rule, m.label, math.min(lead, seconds))
+		end)
+	end
+	for _, r in ipairs(m.own or {}) do
+		after(math.max(0, seconds - r.lead), function()
+			if b.own then return end                     -- en varning per bar
+			if FR:TimerDue(r, m.label, math.min(r.lead, seconds)) then b.own = true end
+		end)
+	end
 end
 
 -- En bar startade
@@ -141,11 +162,16 @@ function BM:StartBar(id, text, seconds, spellID)
 	id, text, seconds = ns.clean(id), ns.clean(text), ns.clean(seconds)
 	if id == nil then return end
 	bars[id], meta[id] = nil, nil   -- omstart: den gamla schemaläggningen gäller inte längre
+	if type(seconds) ~= "number" then return end
 	local c = cfg()
-	if not (c and c.bossmods) or type(seconds) ~= "number" then return end
-	local rule = self:MatchSpell(spellID) or self:Match(text, spellName(spellID))
-	if not rule or not ns.Spellbook:Knows(rule.totem) then return end
-	meta[id] = { rule = rule, label = type(text) == "string" and text or rule.totem }
+	local name = spellName(spellID)
+	local rule = c and c.bossmods and (self:MatchSpell(spellID) or self:Match(text, name)) or nil
+	if rule and not ns.Spellbook:Knows(rule.totem) then rule = nil end
+	-- Dina egna påminnelser om bossens casts (bossen kontrolleras när varningen ska visas)
+	local FR = ns.FightReminders
+	local own = FR and FR:MatchCast(spellID, text, name) or nil
+	if not rule and not own then return end
+	meta[id] = { rule = rule, own = own, label = type(text) == "string" and text or (rule and rule.totem) or "Boss timer" }
 	self:Schedule(id, seconds)
 end
 
@@ -302,9 +328,29 @@ local function dbmID(id)
 	return "dbm:" .. tostring(id)
 end
 
+-- Bossens namn ur en bossmod-modul: DBM (combatInfo.name, localization.general.name) eller BigWigs
+-- (displayName, moduleName). Dina egna påminnelser känner igen bossen på det (Modules/FightReminders.lua).
+local function modName(mod)
+	if type(mod) ~= "table" or ns.isSecret(mod) then return nil end
+	local n = ns.field(ns.field(mod, "combatInfo"), "name")
+	if type(n) ~= "string" then n = ns.field(ns.field(ns.field(mod, "localization"), "general"), "name") end
+	if type(n) ~= "string" then n = ns.field(mod, "displayName") end
+	if type(n) ~= "string" then n = ns.field(mod, "moduleName") end
+	if type(n) ~= "string" or n == "" then return nil end
+	return n
+end
+BM.ModName = modName
+
+local function bossPull(mod)
+	local FR = ns.FightReminders
+	local name = modName(mod)
+	if FR and name then FR:BossPull(name) end
+end
+
 -- DBM-callbacks (egen tabell så testerna kan anropa dem direkt). Pause/Resume/Update finns inte i alla
 -- DBM-versioner: då kommer de helt enkelt aldrig.
 BM.DBM_HANDLERS = {
+	DBM_Pull = function(_, mod) bossPull(mod) end,
 	DBM_TimerStart = function(_, id, msg, timer, _, timerType, spellId)
 		if isPull(id, msg, timerType) then BM:Pull(timer) return end
 		if not BM.Upcoming(timerType) then return end
@@ -315,7 +361,7 @@ BM.DBM_HANDLERS = {
 	DBM_TimerResume = function(_, id) BM:ResumeBar(dbmID(id)) end,
 	DBM_TimerUpdate = function(_, id, elapsed, total) BM:UpdateBar(dbmID(id), elapsed, total) end,
 }
-local DBM_ORDER = { "DBM_TimerStart", "DBM_TimerStop", "DBM_TimerPause", "DBM_TimerResume", "DBM_TimerUpdate" }
+local DBM_ORDER = { "DBM_TimerStart", "DBM_TimerStop", "DBM_TimerPause", "DBM_TimerResume", "DBM_TimerUpdate", "DBM_Pull" }
 
 function BM:HookDBM()
 	if hooked.dbm then return true end
@@ -345,6 +391,9 @@ function BM:HookBigWigs()
 	end))
 	pcall(L.RegisterMessage, owner, "BigWigs_StartPull", guard(function(_, _, seconds)
 		BM:Pull(seconds)
+	end))
+	pcall(L.RegisterMessage, owner, "BigWigs_OnBossEngage", guard(function(_, module)
+		bossPull(module)
 	end))
 	hooked.bw = ok1 or ok2
 	return hooked.bw

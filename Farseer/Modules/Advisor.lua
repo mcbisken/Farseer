@@ -313,6 +313,10 @@ function AD:Evaluate()
 	if ns.BossMods and ns.BossMods.Wanted then
 		for totem, reason in pairs(ns.BossMods:Wanted()) do add(totem, 70, reason, nil, "quiet") end
 	end
+	-- 4a. Dina egna påminnelser under en fight: samma sak, rutan visar FightReminders själv
+	if ns.FightReminders and ns.FightReminders.Wanted then
+		for totem, reason in pairs(ns.FightReminders:Wanted()) do add(totem, 70, reason, nil, "quiet") end
+	end
 
 	-- 4b. AoE: flera fiender nära dig i strid -> Magma Totem glöder (ingen ruta: det händer i varje pack).
 	-- Lägst prio: ett eld-totem som behövs av ett annat skäl (Fire Resistance mot en boss) går före.

@@ -18,6 +18,7 @@ local HELP = {
 	"|cffffd100/farseer bis|r — open the BiS list",
 	"|cffffd100/farseer check|r — pre-raid checklist (shield, imbue, food, flask, Ankh ...)",
 	"|cffffd100/farseer supplies|r — what you carry of water, Ankh, potions, stones and durability",
+	"|cffffd100/farseer remind|r — your fight reminders; |cffffd100remind 1:30 Tremor Totem|r adds one for your target (no target: every fight)",
 	"|cffffd100/farseer trainer|r — what's waiting at the trainer",
 	"|cffffd100/farseer gear <set>|r — switch equipment set",
 	"|cffffd100/farseer profile save|load <name>|r — save or load a profile",
@@ -96,6 +97,21 @@ function ns.Slash(msg)
 		ns.Leveling:ShowChecklist()
 	elseif cmd == "supplies" then
 		ns.print("supplies: %s", ns.Supplies:Summary())
+	elseif cmd == "remind" or cmd == "reminder" or cmd == "reminders" then
+		-- /farseer remind 1:30 Tremor Totem: en tidspåminnelse för ditt target (annars varje fight)
+		if rest == "" then
+			ns.Options:Open("fight")
+		else
+			local FR = ns.FightReminders
+			local r, err = FR:Quick(rest)
+			if r then
+				ns.print("reminder added: %s at %s — %s. Edit it on the Fight reminders tab.",
+					r.boss ~= "" and r.boss or "every fight", FR:When(r), FR:What(r))
+				if ns.UI.RefreshCurrent then ns.UI.RefreshCurrent() end
+			else
+				ns.print("%s", err)
+			end
+		end
 	elseif cmd == "trainer" then
 		local list = ns.Spellbook:TrainerMissing()
 		if #list == 0 then ns.print("nothing new at the trainer.") else
@@ -170,6 +186,7 @@ function ns.Slash(msg)
 		ns.print("aura sounds: %s", ns.AuraSounds:State())
 		ns.print("next spell: %s", ns.NextSpell:State())
 		ns.print("cooldown sounds: %s", ns.ReadySound:State())
+		ns.print("fight reminders: %s", ns.FightReminders:State())
 		ns.print("shield display: %s", ns.Procs:ShieldBoxState())
 		ns.print("Call with any set in combat: %s", ns.Bars.combatCallState or "?")
 		local call, set = ns.Bars:CallSpell()

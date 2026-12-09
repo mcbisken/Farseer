@@ -10,7 +10,8 @@ local OP = ns.module("Options")
 local SIDE = 188            -- sidomenyns bredd
 local TOP = 52              -- titelradens höjd
 local BODY_W, BODY_H = 876, 572
-local TAB_H, TAB_STEP, GROUP_STEP = 22, 23, 20
+-- 21 flikar i 5 grupper ska få plats ovanför sidomenyns fot: 5 * 19 + 21 * 22 + 10 = 567 av 572 px
+local TAB_H, TAB_STEP, GROUP_STEP = 21, 22, 19
 local W, H = SIDE + BODY_W + 28, TOP + BODY_H + 28
 local main
 local tabs, tabButtons = {}, {}
@@ -20,7 +21,7 @@ local current
 local GROUPS = {
 	{ "General", { "overview", "settings", "layout", "supplies", "profiles", "test" } },
 	{ "Totems", { "situations", "advisor", "raid" } },
-	{ "Combat", { "combat", "rotation", "procs", "character", "alerts", "healing" } },
+	{ "Combat", { "combat", "rotation", "procs", "character", "alerts", "fight", "healing" } },
 	{ "Setup", { "macros", "bindings" } },
 	{ "Progress", { "leveling", "t05", "bis" } },
 }
@@ -39,6 +40,7 @@ local ICONS = {
 	combat = "Interface\\Icons\\Spell_Nature_EarthShock",
 	procs = "Interface\\Icons\\Spell_Nature_LightningShield",
 	alerts = "Interface\\Icons\\Ability_Warrior_BattleShout",
+	fight = "Interface\\Icons\\INV_Misc_PocketWatch_01",
 	healing = "Interface\\Icons\\Spell_Nature_HealingWaveGreater",
 	macros = "Interface\\Icons\\INV_Misc_Note_01",
 	bindings = "Interface\\Icons\\INV_Misc_Key_03",
@@ -64,6 +66,7 @@ local DESC = {
 	procs = "Maelstrom, Windfury and other procs",
 	character = "What is drawn around your character",
 	alerts = "Combat alerts, boss mods and totem alerts",
+	fight = "Your own alerts at a set time in a fight or when a boss casts",
 	healing = "Click-casting and downranking",
 	macros = "Macros from templates, and your own",
 	bindings = "Keybind templates and key binding mode",

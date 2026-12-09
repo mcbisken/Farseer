@@ -258,18 +258,25 @@ end
 
 function AL:Current() return current end
 
-function AL:Test()
+-- Kör fn med varningsrutan ledig och tillåten oavsett var varningar annars får visas (testknappar)
+function AL:Testing(fn, ...)
 	flashUntil = 0
 	current, currentPrio = nil, 0
 	testing = true
-	local ok = pcall(self.Flash, self, "test", "Tremor Totem", "TREMOR TOTEM!",
-		"Test: this is what a warning looks like. Drag it while the addon is unlocked.", { 1, 0.6, 0.1 }, 4)
+	local ok, err = pcall(fn, ...)
 	testing = false
+	if not ok then ns.report(err) end
 	local mode = ns.db.alert.mode or "always"
 	if ok and mode ~= "always" then
 		ns.print("alerts are set to show %s — the test is shown anyway.",
 			mode == "off" and "never" or mode == "group" and "in a group" or "in dungeons and raids")
 	end
+	return ok
+end
+
+function AL:Test()
+	self:Testing(self.Flash, self, "test", "Tremor Totem", "TREMOR TOTEM!",
+		"Test: this is what a warning looks like. Drag it while the addon is unlocked.", { 1, 0.6, 0.1 }, 4)
 end
 
 function AL:OnShamanLogin()

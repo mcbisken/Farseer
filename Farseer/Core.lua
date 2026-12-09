@@ -471,6 +471,10 @@ ns.DEFAULTS = {
 		fearMobs = {},            -- egna tillägg: [lowername] = "Namn"
 		fearMobsRemoved = {},
 		bossRules = {},           -- egna: [lowername] = { name = "...", totem = "..." }
+		-- Egna påminnelser under en fight (Modules/FightReminders.lua): lista med
+		-- { on, boss, trigger = "time"/"cast", at, every, cast, lead, spell, text }
+		fightReminders = {},
+		fightSeen = {},           -- bossar som setts i en fight (nyast först), att välja på i redigeraren
 		minimap = true,
 		gameMenu = true,          -- Farseer-knapp i Esc-menyn
 		window = { scale = 1 },   -- inställningsfönstret: skala och var du lade det (point, x, y)
@@ -592,6 +596,7 @@ ns.DEFAULTS = {
 			bossmods = true,      -- DBM/BigWigs: lys upp Tremor/Cleansing innan bossens fear/gift
 			bossLead = 4,         -- ...så här många sekunder innan
 			pullCheck = true,     -- pull-timer: påminnelse om totems, imbue och sköld
+			fight = true,         -- egna påminnelser under en fight (listan är kontots: fightReminders)
 			breath = true,        -- under vatten: Water Breathing / andning tar slut
 		},
 		spec = {
