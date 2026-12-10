@@ -44,6 +44,8 @@ ns.TEST_PLAN = {
 		how = "After a boss pull the boss is listed under Pick (or use New for my target). A reminder with that boss fires on it, counted from the pull as your boss mod counts, and not on other fights." },
 	{ id = "fightcast", title = "Fight reminder when the boss casts",
 		how = "A reminder of the kind \"When the boss casts\" with the ability's name: with DBM or BigWigs it shows the set number of seconds before the timer runs out; without, when the cast starts if the game lets addons read its name." },
+	{ id = "raidrules", title = "Totem rules for the first raids",
+		how = "Hyjal Summit: Kathris the Haunted and The Wild King ask for Tremor, Gharalis the Abyssal for Nature Resistance. Barrow Deeps: Elder Tangleclaw asks for Nature Resistance, Khalith / Broodweaver Arrax for Poison Cleansing. The rules come from the game files, not from tested tactics: note if a totem does nothing on a boss, or if a boss has another name in the game." },
 	{ id = "nextspell", title = "Next spell icon follows the list",
 		how = "Enhancement or Elemental, in combat with a mob: an icon above your character shows Flame Shock, then Stormstrike / Lava Burst, and so on. /farseer debug says \"next spell: ... list, now: ...\"." },
 	{ id = "readysound", title = "Sound when a big cooldown is ready",

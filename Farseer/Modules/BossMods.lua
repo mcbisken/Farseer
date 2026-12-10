@@ -14,7 +14,9 @@ BM.COUNTERS = {
 		-- Inte heller mind control (Dominate Mind, Shadow Command, Chains of Kel'Thuzad, Cause Insanity): den
 		-- styrda spelaren blir fientlig och Tremor-pulsen når bara vänner, så totemet tar bara jordplatsen.
 		words = { "fear", "roar", "scream", "psychic scream", "terrify", "terrifying", "howl", "panic",
-			"intimidating", "charm", "seduce", "seduction", "sleep" } },
+			"intimidating", "charm", "seduce", "seduction", "sleep",
+			-- The Wild King (Hyjal Summit). Som fras: andra "screech" tystar eller avbryter, de fearar inte.
+			"dreadful screech" } },
 	{ totem = "Poison Cleansing Totem", label = "POISON CLEANSING", color = { 0.3, 0.9, 0.3 },
 		words = { "poison", "venom", "sting" } },
 	{ totem = "Disease Cleansing Totem", label = "DISEASE CLEANSING", color = { 0.75, 0.6, 0.3 },

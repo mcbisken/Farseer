@@ -45,6 +45,11 @@ ns.FEAR_MOBS = {
 	"Captain Kromcrush",
 	"King Gordok",
 	"Cho'Rush the Observer",
+	-- Forevers första raider (research 2026-12-10, dagen efter öppningen: spelfilernas spelltexter via
+	-- wowforeverraid.com, mythic-store.com och umbralmarket.com; inga beprövade taktiker än). Bara det som
+	-- flera källor är överens om. Väntar på bättre uppgifter: Ravus and Darlissa (charm eller mind control?).
+	"Kathris the Haunted",
+	"The Wild King",
 }
 
 -- Förmåga och plats per fear-mob (visas i varningen)
@@ -70,6 +75,8 @@ ns.FEAR_INFO = {
 	["Captain Kromcrush"] = "Intimidating Shout (fear, Dire Maul (North))",
 	["King Gordok"] = "Psychic Scream (fear, Dire Maul (North))",
 	["Cho'Rush the Observer"] = "Fear (ability not named) (fear, Dire Maul (North))",
+	["Kathris the Haunted"] = "Aura of Fear (3 s fear, Hyjal Summit (20))",
+	["The Wild King"] = "Dreadful Screech (fear, Hyjal Summit (20))",
 }
 
 -- Boss/target-namn -> resist-totem
@@ -105,6 +112,11 @@ ns.BOSS_RULES = {
 	{ "Pyromancer Loregrain", "Fire Resistance Totem", "Pyromancer Loregrain: Scorching Totem (Blackrock Depths)" },
 	{ "Phalanx", "Fire Resistance Totem", "Phalanx: Fireball Volley (Blackrock Depths)" },
 	{ "Magmus", "Fire Resistance Totem", "Magmus: Room fire (unnamed) (Blackrock Depths)" },
+	-- Forevers första raider (research 2026-12-10). Skadetypen står i spelltexten för Rotting Spit; Chain
+	-- Lightning är 23 % av skadan i de första loggarna (timesaver.gg). Väntar: Chillhowl (frost efter namnen,
+	-- ingen skadetyp angiven), Ancient of Decay och Umbrinoth (bara spellnamn).
+	{ "Gharalis the Abyssal", "Nature Resistance Totem", "Gharalis: Rotting Spit (Hyjal Summit (20))" },
+	{ "Elder Tangleclaw", "Nature Resistance Totem", "Elder Tangleclaw: Chain Lightning (Barrow Deeps (10))" },
 }
 
 -- Mobs som lägger gift/sjukdom -> Cleansing-totem innan auran syns (auror kan vara secret i strid)
@@ -121,6 +133,9 @@ ns.DISPEL_MOBS = {
 	["Viktor the Vile"] = { { "Poison Cleansing Totem", "Viktor the Vile: Poison (unnamed) (Ruins of Lordaeron (15-22))" } },
 	["Mother Smolderweb"] = { { "Poison Cleansing Totem", "Mother Smolderweb: Mother's Milk (Lower Blackrock Spire)" } },
 	["Hedrum the Creeper"] = { { "Poison Cleansing Totem", "Hedrum the Creeper: Baneful Poison (Blackrock Depths)" } },
+	-- Barrow Deeps (research 2026-12-10): två spindlar med gemensamt liv; Arrax förgiftar tanken
+	["Khalith the Dreadspinner"] = { { "Poison Cleansing Totem", "Khalith: Broodweaver Arrax poisons the tank (Barrow Deeps (10))" } },
+	["Broodweaver Arrax"] = { { "Poison Cleansing Totem", "Broodweaver Arrax: poison on the tank (Barrow Deeps (10))" } },
 }
 
 -- Instans/zon -> resist-totem (lägre prioritet än bossregler)
