@@ -20,6 +20,7 @@ local SHOCKS = { ["Earth Shock"] = true, ["Flame Shock"] = true, ["Frost Shock"]
 HU.READY = READY
 
 local frame, rangeText, fsBar, swingBar, offBar
+local cdDirty = true         -- en cooldown-händelse har kommit: läs om ikonerna vid nästa varv (HU:UpdateTimers)
 local swingOff               -- { start, dur } för off-hand
 local busy = {}              -- [spell] = { at = casttid } medan spellen har cooldown (egen klocka)
 local icons, ripRows = {}, {}
@@ -261,6 +262,11 @@ end
 
 function HU:Layout()
 	if not frame then return end
+	-- Spelets behållare för Flame Shock sitter på ramen och kan göra den skyddad: då väntar layouten
+	if InCombatLockdown() and frame.IsProtected and ns.get(frame.IsProtected, frame) == true then
+		ns.afterCombat("hud-layout", function() HU:Layout() end)
+		return
+	end
 	local c, h = ns.char.bars.hud, cfg()
 	ns.placeFrame(frame, c)
 	local size, gap = c.size or 30, 3
@@ -350,6 +356,11 @@ local function fmt(s) return string.format(s >= 10 and "%d" or "%.1f", s) end
 
 function HU:UpdateTimers()
 	if not frame or not frame:IsShown() then return end
+	-- Cooldown-händelserna kommer i skurar: ikonerna läses om en gång per varv här, och bara när HUD:en syns
+	if cdDirty then
+		cdDirty = false
+		self:UpdateCooldowns()
+	end
 	local h, now = cfg(), GetTime()
 	-- Räckvidd
 	local hostile = h.range and hostileTarget()
@@ -578,7 +589,7 @@ function HU:OnShamanLogin()
 	ns.on("PLAYER_LEAVE_COMBAT", function() swing, swingOff = nil, nil end)
 	ns.on("PLAYER_DEAD", function() swing, swingOff, flame = nil, nil, nil; wipe(riptides); wipe(busy) end)
 	for _, e in ipairs({ "SPELL_UPDATE_COOLDOWN", "BAG_UPDATE_COOLDOWN", "ACTIONBAR_UPDATE_COOLDOWN" }) do
-		ns.on(e, function() HU:UpdateCooldowns() end)
+		ns.on(e, function() cdDirty = true end)
 	end
 	ns.on("PLAYER_EQUIPMENT_CHANGED", function() ns.afterCombat("hud-layout", function() HU:Layout() end) end)
 	ns.listen("SPELLS_CHANGED", function() HU:Layout() end)
@@ -589,6 +600,14 @@ function HU:OnShamanLogin()
 		HU:SetupFlameBox()
 		HU:StyleFlameBox()
 	end)
-	ns.every(1, "hud-cooldowns", function() HU:UpdateCooldowns() end)
+	-- En encounter- eller PvP-låsning kan släppa först efter striden (som i Procs)
+	ns.on("ADDON_RESTRICTION_STATE_CHANGED", function()
+		C_Timer.After(0.2, function()
+			if InCombatLockdown() then return end
+			HU:SetupFlameBox()
+			HU:StyleFlameBox()
+		end)
+	end)
+	ns.every(1, "hud-cooldowns", function() if frame and frame:IsShown() then HU:UpdateCooldowns() end end)
 	self:Layout()
 end

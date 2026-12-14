@@ -52,7 +52,7 @@ function RZ:Update()
 		button:SetAttribute("type", "spell")
 		button:SetAttribute("spell", ns.L(SPELL))
 		button:SetAttribute("unit", u)
-		local _, class = ns.getAll(UnitClass, u)
+		local _, _, class = ns.getAll(UnitClass, u)   -- ok, lokalt namn, klassens token
 		local col = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
 		button.name:SetText(name or u)
 		if col then button.name:SetTextColor(col.r, col.g, col.b) else button.name:SetTextColor(1, 1, 1) end
@@ -124,13 +124,26 @@ end
 function RZ:OnShamanLogin()
 	self:Build()
 	self:Update()
+	-- UNIT_HEALTH kommer för hela raiden vid varje skada och läkning: gå bara igenom gruppen när enheten har
+	-- dött eller lever igen sedan sist (enheterna byter spelare när gruppen ändras: då glöms det sedda)
+	local deadSeen = {}
 	for _, e in ipairs({ "GROUP_ROSTER_UPDATE", "PLAYER_ALIVE", "PLAYER_UNGHOST", "PLAYER_DEAD" }) do
-		ns.on(e, function() RZ:Queue() end)
+		ns.on(e, function()
+			wipe(deadSeen)
+			RZ:Queue()
+		end)
 	end
 	-- Enhetshändelser bara för gruppen (inte namnskyltar och target: de kommer flera gånger i sekunden)
 	for _, e in ipairs({ "UNIT_FLAGS", "UNIT_HEALTH", "INCOMING_RESURRECT_CHANGED" }) do
-		ns.on(e, function(_, unit)
+		ns.on(e, function(event, unit)
 			if type(unit) == "string" and not ns.isSecret(unit) and (unit:find("^party%d") or unit:find("^raid%d")) then
+				if event == "UNIT_HEALTH" then
+					local dead = ns.get(UnitIsDeadOrGhost, unit)
+					if dead ~= nil then
+						if deadSeen[unit] == dead then return end
+						deadSeen[unit] = dead
+					end
+				end
 				RZ:Queue()
 			end
 		end)

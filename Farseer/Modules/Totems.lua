@@ -156,22 +156,33 @@ local IMPORTANT = { ["Grounding Totem"] = true, ["Tremor Totem"] = true, ["Earth
 TO.IMPORTANT = IMPORTANT
 
 function TO:CheckDeath(slot, prev)
-	local cfg = ns.char.totemAlerts
-	if not prev or not cfg or not cfg.death then return end
+	if not prev then return end
 	local now = GetTime()
+	if now - lastZone < 5 or ns.get(UnitOnTaxi, "player") == true then return end   -- laddningsskärm/taxi
+	-- Först: står något i slotten? Går slotten att läsa och står det ett totem där är allt som det ska:
+	-- samma totem, eller ett nytt av samma element som ersatte det (bara ditt eget totem kan stå i din
+	-- slot). I strid avgör duration-objektet (läsbart även när resten är secret).
+	local readable, standing = self:ReadSlot(slot)
+	local occ = occupied(slot)
+	if (readable and state[slot]) or standing or occ == true then return end
+	-- Går ingenting att läsa strax efter din cast vet vi inte: då står posten från casten kvar
+	local recent = now - (lastCast[slot] or -100) < 1.5 or now - lastTotemicCall < 1.5
+	if occ == nil and not readable and recent then return end
+	-- Totemet är borta: glöm det, även när ingen varning ska visas (varningen avstängd, du förstörde det
+	-- själv, eller det dog inom 1,5 s efter casten). Annars står det kvar på baren hela striden, och
+	-- rådgivaren och bossmod-varningen tror att det står.
+	if state[slot] then
+		state[slot] = nil
+		self:UpdateBar()
+		ns.fire("TOTEMS_CHANGED")
+	end
+	local cfg = ns.char.totemAlerts
+	if not cfg or not cfg.death then return end
 	if prev.start + prev.dur - now < 2 then return end                 -- gick ut av sig själv
-	if now - (lastCast[slot] or -100) < 1.5 then return end           -- du satte ett nytt
+	-- Du satte ett nytt (utom när slotten säkert är tom: då dog det nya direkt, t.ex. Grounding åt en spell)
+	if occ ~= false and now - (lastCast[slot] or -100) < 1.5 then return end
 	if now - lastRecall < 1.5 or now - lastTotemicCall < 1.5 or now - (destroyed[slot] or -100) < 1.5 then return end
 	if ns.get(UnitIsDeadOrGhost, "player") == true then return end
-	if now - lastZone < 5 or ns.get(UnitOnTaxi, "player") == true then return end   -- laddningsskärm/taxi
-	-- Går slotten att läsa och står det ett totem där är allt som det ska: samma totem, eller ett nytt
-	-- av samma element som ersatte det (bara ditt eget totem kan stå i din slot). I strid avgör
-	-- duration-objektet (läsbart även när resten är secret).
-	local readable, standing = self:ReadSlot(slot)
-	if (readable and state[slot]) or standing or occupied(slot) == true then return end
-	state[slot] = nil
-	self:UpdateBar()
-	ns.fire("TOTEMS_CHANGED")
 	if not cfg.allTotems and IMPORTANT[prev.name] ~= true then return end
 	local grounding = prev.name == "Grounding Totem"
 	local el = ns.Spellbook:TotemElement(prev.name)
@@ -421,7 +432,8 @@ function TO:CheckRange()
 				r = { name = s.name, start = s.start, seen = false, miss = 0, out = false }
 				range[slot] = r
 			end
-			if now - s.start >= 3 then
+			-- Efter Totemic Call kommer buffen först vid nästa puls: samma respit som för ett nytt totem
+			if now - s.start >= 3 and now >= (r.grace or 0) then
 				local st, buffID = self:BuffState(s.name)
 				if st == true then
 					r.seen, r.miss, r.out = true, 0, false
@@ -652,6 +664,7 @@ end
 ---------------------------------------------------------------------------------------------------
 -- Egna casts
 ---------------------------------------------------------------------------------------------------
+local totemCastAt = {}   -- [totem] = när det senast lades (cooldown-totems som Call inte kan lägga om)
 local function onCast(spellID)
 	if type(spellID) ~= "number" or ns.isSecret(spellID) then return end
 	local name = baseName(ns.get(C_Spell.GetSpellName, spellID))
@@ -667,13 +680,14 @@ local function onCast(spellID)
 	elseif name == ns.TOTEMIC_CALL then
 		-- Totemen flyttas till dig: räckvidden börjar om (buffen kommer vid nästa puls)
 		lastTotemicCall = now
-		for _, r in pairs(range) do r.out, r.miss, r.warned = false, 0, false end
+		for _, r in pairs(range) do r.out, r.miss, r.warned, r.grace = false, 0, false, now + 3 end
 		changed = true
 	elseif ns.Spellbook:IsTotem(name) then
 		local el = ns.Spellbook:TotemElement(name)
 		if el then
 			setSlot(ns.SLOT[el], name)
 			lastCast[ns.SLOT[el]] = now
+			totemCastAt[name] = now
 			changed = true
 		end
 	else
@@ -681,7 +695,15 @@ local function onCast(spellID)
 			if name == call then
 				-- Call ersätter totems i alla slottar: inga "DIED!" för dem, även om setet inte gick att läsa
 				for slot = 1, 4 do lastCast[slot] = now end
-				for slot, totem in pairs(TO:CallSetContents(set)) do setSlot(slot, totem) end
+				for slot, totem in pairs(TO:CallSetContents(set)) do
+					-- Ett totem med egen cooldown (Earthbind, Grounding, Stoneclaw) som fortfarande har den
+					-- läggs inte av Call: det som står där behåller sin tid, och inget påhittat totem ritas
+					local cd = ns.COOLDOWN_TOTEMS and ns.COOLDOWN_TOTEMS[totem]
+					if not (cd and now - (totemCastAt[totem] or -100) < cd) then
+						setSlot(slot, totem)
+						totemCastAt[totem] = now
+					end
+				end
 				changed = true
 			end
 		end
@@ -969,6 +991,12 @@ function TO:OnShamanLogin()
 		ns.fire("TOTEMS_CHANGED")
 	end)
 	ns.on("PLAYER_LEAVING_WORLD", function() lastZone = GetTime() end)
+	-- I strid går buffarna inte att läsa, så en "utom räckhåll"-markering från före pullen skulle stå kvar hela
+	-- striden (och hålla tillbaka utgångsvarningen). Spelets egna grindar tar över markeringen i strid.
+	ns.listen("COMBAT_START", function()
+		for _, r in pairs(range) do r.out, r.miss = false, 0 end
+		TO:UpdateRangeMarks()
+	end)
 	ns.on("PLAYER_ENTERING_WORLD", function()
 		lastZone = GetTime()
 		TO:ReadAll()
@@ -986,6 +1014,22 @@ function TO:OnShamanLogin()
 	ns.listen("BARS_LAYOUT", function()
 		ns.afterCombat("totembar-layout", function()
 			local cfg = ns.char.bars.totems
+			-- Knapparna följer storleken på Frames-fliken (förut växte bara ramen, knapparna först efter /reload)
+			local size = cfg.size or 34
+			for i, el in ipairs(ns.ELEMENTS) do
+				local b = buttons[ns.SLOT[el]]
+				if b then
+					b:SetSize(size, size)
+					b:ClearAllPoints()
+					b:SetPoint("LEFT", bar, "LEFT", (i - 1) * (size + 3), 0)
+				end
+			end
+			local cb = TO.callButton
+			if cb then
+				cb:SetSize(size, size)
+				cb:ClearAllPoints()
+				cb:SetPoint("LEFT", bar, "LEFT", 4 * (size + 3) + 4, 0)
+			end
 			ns.placeFrame(bar, cfg)
 			bar:SetShown(cfg.show)
 			rangeDirty = true

@@ -10,7 +10,8 @@ local BA = ns.module("Bars")
 local MAX = ns.MAX_SITUATIONS
 local sitBar, cntBar
 local sitButtons, cntButtons = {}, {}
-local loadedIndex, loadedMode
+-- Setet som ligger i Call: situationens tabell (inte dess plats: den ändras när listan sorteras om) och läget
+local loadedSit, loadedMode
 local msButtons = {}       -- [situation][slot] = dold säker knapp (type "multispell") som skriver Call-slotten
 local combatCall           -- { index, mode, set }: högerklick i strid som ska kontrolleras efter striden
 BA.combatCallState = "unverified"   -- unverified / works / failed
@@ -120,6 +121,9 @@ function BA:WriteCall(totems, set)
 	for slot = 1, 4 do
 		pcall(SetMultiCastSpell, ns.Totems:MultiCastAction(set, slot), want[slot] or 0)
 	end
+	-- Call innehåller nu något annat än setet som var märkt (LoadCall märker om, raidplanen gör det inte)
+	loadedSit = nil
+	if self.UpdateMarks then self:UpdateMarks() end
 	return true
 end
 
@@ -127,9 +131,10 @@ function BA:LoadCall(index, mode)
 	if InCombatLockdown() or refused or not SetMultiCastSpell then return false end
 	local s = self:List(mode)[index]
 	local call, set = self:CallSpell()
-	if not s or not call then return false end
+	-- Ett dolt set har ingen knapp: en tangent som fortfarande är bunden till det ska inte skriva om Call
+	if not s or s.hidden or not call then return false end
 	self:WriteCall(self:KnownTotems(s), set)
-	loadedIndex, loadedMode = index, mode or self:Mode()
+	loadedSit, loadedMode = s, mode or self:Mode()
 	self:UpdateMarks()
 	return true
 end
@@ -190,7 +195,7 @@ function BA:CheckCombatCall()
 	if ok == nil then return end
 	if ok and c.already then return end   -- stämde redan före klicket: säger inget
 	if ok then
-		loadedIndex, loadedMode = c.index, c.mode
+		loadedSit, loadedMode = s, c.mode
 		BA:UpdateMarks()
 		BA.combatCallState = "works"
 	elseif BA.combatCallState ~= "works" then
@@ -199,7 +204,11 @@ function BA:CheckCombatCall()
 end
 
 function BA:LoadedIndex()
-	if loadedMode == self:Mode() then return loadedIndex end
+	if not loadedSit or loadedMode ~= self:Mode() then return nil end
+	for i, s in ipairs(self:List()) do
+		if s == loadedSit then return i end
+	end
+	return nil   -- setet är borttaget
 end
 
 ---------------------------------------------------------------------------------------------------
@@ -296,7 +305,7 @@ function BA:BuildSituationBar()
 						already = s and BA:CallMatches(s, self.combatCall) or false }
 					-- "C"-markeringen flyttas bara när vi vet att klienten skriver om setet i strid
 					if BA.combatCallState == "works" then
-						loadedIndex, loadedMode = self.index, mode
+						loadedSit, loadedMode = s, mode
 						BA:UpdateMarks()
 					end
 				end
@@ -648,6 +657,8 @@ local function tint(b, spell, on)
 end
 
 function BA:UpdateMana()
+	-- Kommer upp till fyra gånger i sekunden medan manan rör sig: inget att tona när ingen av barerna syns
+	if not ((sitBar and sitBar:IsShown()) or (cntBar and cntBar:IsShown())) then return end
 	local on = ns.char.totemAlerts == nil or ns.char.totemAlerts.manaDim ~= false
 	local list = self:List()
 	for i, b in ipairs(sitButtons) do

@@ -13,6 +13,7 @@ local SOURCE = {
 	crafted = { "Crafting", { 0.4, 1, 0.4 } }, reputation = { "Reputation", { 0.9, 0.6, 1 } }, vendor = { "Vendor", { 1, 1, 0.6 } },
 	pvp = { "PvP", { 1, 0.35, 0.35 } }, world = { "World drop", { 0.8, 0.8, 0.8 } },
 }
+SOURCE["world drop"] = SOURCE.world   -- pre-raid-listorna skriver källan så
 local SPECS = { { "elemental", "Elemental" }, { "enhancement", "Enhancement" }, { "restoration", "Restoration" } }
 local PHASES = { { "prebis", "Pre-raid (dungeons)" }, { "phase1", "Phase 1 (raids)" } }
 
@@ -184,6 +185,11 @@ function refresh()
 	end
 	for _, r in ipairs(rows) do r:Hide() end
 	local list = currentList()
+	-- En raidfas som är ny: säg att listan är preliminär (Data/BiS.lua, meta.phaseNotes)
+	if notes then
+		local pn = list and ns.BIS.meta and ns.BIS.meta.phaseNotes and ns.BIS.meta.phaseNotes[ns.char.bisPhase]
+		notes:SetText(pn and ("|cffffb040" .. pn .. "|r") or notes.base or "")
+	end
 	if not list then
 		summary:SetText("|cffffb040No list published for this phase yet.|r It will be filled in once the loot tables of "
 			.. "the Forever raids (Onyxia's Lair, Hyjal Summit, Barrow Deeps) are known.")
@@ -263,8 +269,9 @@ local function build(p)
 	notes:SetWidth(UI.WIDTH - 140)
 	notes:SetMaxLines(3)
 	local meta = ns.BIS and ns.BIS.meta or {}
-	notes:SetText("Sources checked " .. (meta.checked or "?") .. ". Forever has its own items (Five Thunders T0.5, Pix Xizzix in "
-		.. "Stranglethorn, new dungeons) — lists may change with patches. Hit cap per the guides: 17 % spell hit (caster), 8 % melee hit.")
+	notes.base = "Sources checked " .. (meta.checked or "?") .. ". Forever has its own items (Five Thunders T0.5, Pix Xizzix in "
+		.. "Stranglethorn, new dungeons) — lists may change with patches. Hit cap per the guides: 17 % spell hit (caster), 8 % melee hit."
+	notes:SetText(notes.base)
 	local src = UI.Button(p, "Sources", 100, 22, function()
 		UI.CopyBox(table.concat(meta.sources or {}, "  "))
 	end, "Show links to the guides the list is based on.")

@@ -405,7 +405,9 @@ function FR:Fire(r, kind, info, also)
 		fired[x] = { at = now, kind = kind }
 		want(x, left, why)
 	end
-	return ns.Alert:Flash("fight-" .. tostring(self:Index(r) or 0), icon, title, text, color, SHOW + left, "critical")
+	local key = "fight-" .. tostring(self:Index(r) or 0)
+	ns.Alert:ResetSound(key)   -- en påminnelse som upprepas tätare än ljudspärren ska låta varje gång
+	return ns.Alert:Flash(key, icon, title, text, color, SHOW + left, "critical")
 end
 
 -- Testknappen: visas direkt, oavsett var varningar annars får visas

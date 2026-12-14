@@ -284,6 +284,8 @@ function RE:ApplySpells()
 	offBtn.icon:SetTexture(ns.spellIcon(o or "Flametongue Weapon"))
 	local cfg = ns.char.bars.reminders
 	local size = cfg.size or 34
+	-- Knapparna följer storleken på Frames-fliken (förut växte bara ramen)
+	for _, b in ipairs({ shieldBtn, imbueBtn, offBtn }) do b:SetSize(size, size) end
 	shieldBtn:SetShown(s ~= nil)
 	imbueBtn:SetShown(i ~= nil)
 	offBtn:SetShown(offActive)

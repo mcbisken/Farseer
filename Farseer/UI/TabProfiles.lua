@@ -18,9 +18,12 @@ local function makeRow(i)
 	UI.Backdrop(r, 0.45, { 0.15, 0.18, 0.25 })
 	r.name = UI.Label(r, "", "GameFontHighlight")
 	r.name:SetPoint("LEFT", 8, 0)
-	r.name:SetWidth(170)
+	r.name:SetWidth(156)
+	if r.name.SetWordWrap then r.name:SetWordWrap(false) end
 	r.saved = UI.Label(r, "", "GameFontDisableSmall")
 	r.saved:SetPoint("LEFT", r.name, "RIGHT", 4, 0)
+	r.saved:SetWidth(92)
+	if r.saved.SetWordWrap then r.saved:SetWordWrap(false) end
 	r.load = UI.Button(r, "Load", 56, 20, function(self)
 		local name = self:GetParent().profile
 		UI.Confirm("Load the profile \"" .. name .. "\"? Current settings will be replaced (save them first if you want to keep them).",

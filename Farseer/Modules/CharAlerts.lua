@@ -120,7 +120,7 @@ local ALERTS = {
 		spell = function() return "Fire Nova" end,
 		usable = function() return ns.Spellbook:Knows("Fire Nova") end,
 		when = function(now)
-			return ns.Advisor ~= nil and ns.Advisor:AoeCount() ~= nil and fireNovaReady(now)
+			return ns.Advisor ~= nil and ns.Advisor:AoeCount(true) ~= nil and fireNovaReady(now)
 				and ns.Totems:SlotStanding(ns.SLOT.FIRE) == true
 		end },
 	{ key = "shield", side = 1, caption = "NO SHIELD", color = { 0.35, 0.6, 1 },
@@ -670,12 +670,29 @@ function CA:State()
 	return n .. " alert(s), " .. g .. " decided by the game"
 end
 
+-- "Flash procs" av/på: även grindarnas och buffradens pulser (de sätts annars bara när de byggs)
+function CA:Pulses()
+	local on = flashOn()
+	for _, g in pairs(gates) do
+		for _, gate in ipairs(g.list or {}) do
+			local p = gate.visual and gate.visual.pulse
+			if p then pcall(p.Set, p, on) end
+		end
+	end
+	if type(received) == "table" then
+		for _, p in ipairs(received.pulses or {}) do pcall(p.Set, p, on) end
+	end
+end
+
 function CA:OnShamanLogin()
+	-- Platserna räknas ut direkt: efter en /reload mitt i en strid är aurorna låsta och Setup väntar, men
+	-- Stormstrike och Fire Nova (vanliga ramar) behöver inga grindar
+	self:Place()
 	ns.every(0.25, "char-alerts", function() CA:Update() end)
 	ns.listen("SPELLS_CHANGED", function() dirty = true end)
 	ns.listen("SPEC_CHANGED", function() dirty = true end)
 	ns.listen("PROFILE_LOADED", function() dirty = true; soundsPending = true end)
-	ns.listen("PROCS_CHANGED", function() CA:Place() end)
+	ns.listen("PROCS_CHANGED", function() CA:Place(); CA:Pulses() end)
 	ns.listen("COMBAT_END", function() CA:Update() end)
 	ns.listen("SPELL_KEYS_CHANGED", function() keysDirty = true end)
 	ns.listen("PLAYER_CAST", function(name) if name == "Fire Nova" then fireNovaAt = GetTime() end end)

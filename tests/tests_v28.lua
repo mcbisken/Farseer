@@ -283,6 +283,7 @@ test("v28: tangenten syns på knappar och varningar", function()
 	SetBindingSpell("SHIFT-F", "Flame Shock")
 	MOCK.bindings["3"] = nil
 	MOCK.fire("UPDATE_BINDINGS")
+	MOCK.runTimers()   -- flera händelser i rad blir ett SPELL_KEYS_CHANGED strax efteråt (v2.17)
 	CA:Update()
 	check(f.key:GetText() == "sF", "ny tangent följer med: " .. tostring(f.key:GetText()))
 	c.keys = false

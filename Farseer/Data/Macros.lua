@@ -105,7 +105,11 @@ add({ id = "res_mt", cat = "Restoration", name = "FS ManaTide",
 	body = "#showtooltip Mana Tide Totem\n/cast Mana Tide Totem" })
 add({ id = "res_combo", cat = "Restoration", name = "FS RTChain",
 	desc = "Riptide, then Chain Heal twice on the same target (castsequence, starts over after 12 s). While Riptide is on cooldown it waits: use FS ChainHeal then.",
-	body = "#showtooltip\n/castsequence {help}reset=12 Riptide, Chain Heal, Chain Heal" })
+	-- /castsequence stannar på ett steg som inte går att casta: utan Riptide (talang) bara Chain Heal
+	build = function(ctx)
+		if not ctx.known("Riptide") then return "#showtooltip Chain Heal\n/cast " .. ctx.help .. "Chain Heal" end
+		return "#showtooltip\n/castsequence " .. ctx.help .. "reset=12 Riptide, Chain Heal, Chain Heal"
+	end })
 add({ id = "res_hw_low", cat = "Restoration", name = "FS HW Low", experimental = true,
 	desc = "Downrank: Healing Wave at the rank you chose on the Healing tab (default rank 4). Requires rank syntax in the client.",
 	build = function(ctx) return "#showtooltip Healing Wave\n/cast " .. ctx.help .. ctx.rank("Healing Wave") end })

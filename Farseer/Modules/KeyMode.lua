@@ -57,6 +57,7 @@ end
 -- (annars blir tangenten död fast backupen vet vad den gjorde); då behövs den inte i backupen längre.
 local function release(prev, cmd)
 	local backup = ns.char.bindBackup
+	ns.char.bindSet[prev] = nil   -- tangenten är inte längre det en mall band den till
 	local old = backup[prev]
 	if old == nil then
 		backup[prev] = cmd   -- bunden utanför Farseer: Restore lägger tillbaka den på knappen
@@ -89,6 +90,9 @@ function KM:Bind(b, key, mouse)
 		ok, res = pcall(SetBinding, key, cmd)
 		ok = ok and res ~= false
 	end
+	-- Restore jämför tangenten med det Farseer band: utan det här räknas en tangent som en mall redan hade
+	-- bundit som "ombunden av dig" och dess backup kastas
+	if ok then ns.char.bindSet[key] = ns.BindingEngine:Current(key) end
 	pcall(SaveBindings, bindingSet())
 	ns.fire("BINDINGS_CHANGED")
 	return ok

@@ -4,6 +4,7 @@ local _, ns = ...
 local SB = ns.module("Spellbook")
 
 local known = {}       -- namn -> högsta spellID
+local unknown = {}     -- namn -> true: frågat och inte hittat sedan förra genomgången (SB:Knows)
 local totemSlot = {}   -- totemnamn -> slot (1-4), från GetMultiCastTotemSpells
 local totemID = {}     -- totemnamn -> högsta rankens ID (för SetMultiCastSpell)
 local scanned = false
@@ -82,6 +83,7 @@ end
 function SB:Scan()
 	self:BuildLocale()
 	wipe(known)
+	wipe(unknown)
 	wipe(totemSlot)
 	wipe(totemID)
 	if C_SpellBook and C_SpellBook.GetNumSpellBookSkillLines then
@@ -133,6 +135,9 @@ end
 function SB:Knows(name)
 	if not name or name == "" then return false end
 	if known[name] then return true end
+	-- Ett nej gäller till nästa genomgång av spellboken (nya spells, level, talanger): rotationen frågar om
+	-- varje steg tio gånger i sekunden, och uppslaget nedan kostar flera klientanrop per spell du inte har
+	if unknown[name] then return false end
 	-- Talanger och spells som inte syns i spellboken: fråga klienten
 	local info = C_Spell and ns.get(C_Spell.GetSpellInfo, ns.L(name))
 	local id = ns.field(info, "spellID")
@@ -146,6 +151,7 @@ function SB:Knows(name)
 			return true
 		end
 	end
+	if scanned then unknown[name] = true end
 	return false
 end
 

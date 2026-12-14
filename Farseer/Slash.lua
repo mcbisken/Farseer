@@ -160,8 +160,9 @@ function ns.Slash(msg)
 		-- /farseer rotation [spec]: listan i chatten (din egen spec om ingen anges)
 		local want = rest:lower()
 		local spec
-		for id in pairs(ns.ROTATION) do
-			if want ~= "" and id:find(want, 1, true) == 1 then spec = id end
+		-- Fast ordning: "e" ska ge samma lista varje gång
+		for _, id in ipairs({ "enhancement", "elemental", "restoration" }) do
+			if not spec and want ~= "" and id:find(want, 1, true) == 1 then spec = id end
 		end
 		ns.print(ns.NextSpell:ListText(spec))
 		if not spec and want ~= "" then ns.print("specs: enhancement, elemental, restoration") end

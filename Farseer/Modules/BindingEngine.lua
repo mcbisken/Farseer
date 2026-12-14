@@ -155,8 +155,15 @@ local function bindOne(key, b, errors)
 		local t = ns.MacroEngine:Template(b.macro)
 		local made, msg = true, nil
 		if t and not ns.MacroEngine:Exists(t.name) then
-			made, msg = ns.MacroEngine:CreateFromTemplate(b.macro, true)
-			if not made then table.insert(errors, t.name .. ": " .. tostring(msg)) end
+			-- Ett saknat makro skapas, men kontomakron som en annan karaktär äger tas inte över för det:
+			-- annars skriver den här karaktärens nästa automatiska uppdatering om dem med sina spells
+			local ME = ns.MacroEngine
+			local foreign = not ns.db.macros.perCharacter and not ME:OwnsAccountMacros()
+			made, msg = ME:CreateFromTemplate(b.macro, true, foreign)
+			if not made then
+				table.insert(errors, t.name .. ": " .. tostring(msg))
+				return false
+			end
 		end
 		-- Ingen bindning till ett makro som inte finns (tangenten skulle bli död)
 		if t and made then ok, res = pcall(SetBindingMacro, key, t.name) end
@@ -357,7 +364,8 @@ local function scanSpellKeys()
 	end
 	-- Makron som är bundna direkt
 	if GetMacroInfo and GetMacroBody then
-		for i = 1, (tonumber(MAX_ACCOUNT_MACROS) or 120) + (tonumber(MAX_CHARACTER_MACROS) or 18) do
+		-- Konstanterna finns bara när Blizzards makrofönster har laddats; nya klienter har 120 + 30
+		for i = 1, (tonumber(MAX_ACCOUNT_MACROS) or 120) + (tonumber(MAX_CHARACTER_MACROS) or 30) do
 			local name = ns.get(GetMacroInfo, i)
 			local key = type(name) == "string" and BE:KeyFor("MACRO " .. name)
 			if key then noteMacro(map, ns.get(GetMacroBody, i), key) end
@@ -377,9 +385,17 @@ end
 function BE:ForgetSpellKeys() spellKeys = nil end
 
 function BE:OnLogin()
+	-- Flera händelser i rad (ett sidbyte på actionbaren ger en per knapp) blir ett meddelande: lyssnarna
+	-- ritar om rotationslistan och läser då om alla aktionsfält och makron
+	local pending = false
 	local function forget()
 		spellKeys = nil
-		ns.fire("SPELL_KEYS_CHANGED")
+		if pending then return end
+		pending = true
+		C_Timer.After(0.2, function()
+			pending = false
+			ns.fire("SPELL_KEYS_CHANGED")
+		end)
 	end
 	for _, e in ipairs({ "UPDATE_BINDINGS", "ACTIONBAR_SLOT_CHANGED", "UPDATE_MACROS", "ACTIONBAR_PAGE_CHANGED",
 		"UPDATE_BONUS_ACTIONBAR" }) do

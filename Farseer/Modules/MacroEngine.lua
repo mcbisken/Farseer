@@ -225,6 +225,18 @@ function ME:Exists(name)
 	return idx and idx > 0 and idx or nil
 end
 
+-- Karaktärens eget makro med det namnet. Uppslag på namn ger kontomakrot när båda finns, så karaktärens
+-- platser (efter kontots) gås igenom.
+function ME:CharIndex(name)
+	if not rawget(_G, "GetMacroInfo") then return nil end
+	local maxAcc = limits()
+	local _, numChar = GetNumMacros()
+	for i = maxAcc + 1, maxAcc + (tonumber(numChar) or 0) do
+		if ns.get(GetMacroInfo, i) == name then return i end
+	end
+	return nil
+end
+
 -- Skapar eller uppdaterar makrot. Returnerar true, "skapad"/"uppdaterad" eller false, felmeddelande
 function ME:Save(name, body, perChar)
 	if InCombatLockdown() then return false, "can't change macros in combat" end
@@ -235,12 +247,7 @@ function ME:Save(name, body, perChar)
 	local idx = self:Exists(name)
 	-- Per karaktär: ett kontomakro med samma namn ska inte skrivas över, leta bland karaktärens egna
 	if perChar and idx and idx <= (limits()) and rawget(_G, "GetMacroInfo") then
-		local maxAcc = limits()
-		local _, numChar = GetNumMacros()
-		idx = nil
-		for i = maxAcc + 1, maxAcc + (tonumber(numChar) or 0) do
-			if ns.get(GetMacroInfo, i) == name then idx = i break end
-		end
+		idx = self:CharIndex(name)
 	end
 	if idx then
 		local ok, err = pcall(EditMacro, idx, name, self.ICON, body)
@@ -355,26 +362,45 @@ end
 -- Returnerar antal uppdaterade, antal som lämnades för att du ändrat dem.
 function ME:RefreshExisting(auto)
 	if InCombatLockdown() then return 0, 0 end
-	if not auto then self:ClaimAccountMacros() end
-	local owns = self:OwnsAccountMacros()
 	local maxAcc = limits()
+	-- "Update macros" tar över kontomakrona. Undantaget: karaktären kör egna makron och har en egen kopia av
+	-- vart och ett av dem. Då är det kopiorna som uppdateras, och kontots makron får ha kvar sin ägare.
+	if not auto then
+		local claim = not ns.db.macros.perCharacter
+		if not claim then
+			for _, t in ipairs(ns.MACRO_TEMPLATES) do
+				local idx = self:Exists(t.name)
+				if idx and idx <= maxAcc and not self:CharIndex(t.name) then claim = true break end
+			end
+		end
+		if claim then self:ClaimAccountMacros() end
+	end
+	local owns = self:OwnsAccountMacros()
 	local n, kept = 0, 0
-	for _, t in ipairs(ns.MACRO_TEMPLATES) do
-		local idx = self:Exists(t.name)
-		if idx and (owns or idx > maxAcc) then
-			local perChar = idx > maxAcc
-			local body = self:Render(t)
-			local cur = ns.get(GetMacroBody, t.name)
-			if type(cur) ~= "string" or ns.trim(cur) ~= ns.trim(body) then
-				if auto and self:EditedByUser(t.name, cur, perChar) then
-					kept = kept + 1
-				elseif self:Save(t.name, body) then
-					n = n + 1
-					self:Remember(t.name, body, perChar)
-				end
-			else
+	local function refresh(t, idx, perChar)
+		local body = self:Render(t)
+		local cur = ns.get(GetMacroBody, idx)
+		if type(cur) ~= "string" or ns.trim(cur) ~= ns.trim(body) then
+			if auto and self:EditedByUser(t.name, cur, perChar) then
+				kept = kept + 1
+			elseif self:Save(t.name, body, perChar) then
+				n = n + 1
 				self:Remember(t.name, body, perChar)
 			end
+		else
+			self:Remember(t.name, body, perChar)
+		end
+	end
+	for _, t in ipairs(ns.MACRO_TEMPLATES) do
+		local idx = self:Exists(t.name)
+		if idx and idx > maxAcc then
+			refresh(t, idx, true)
+		elseif idx then
+			-- Ett kontomakro. Har karaktären ett eget med samma namn (uppslag på namn ger kontots) är det
+			-- karaktärens som ska uppdateras; kontots rörs då bara om karaktären inte kör egna makron.
+			local own = self:CharIndex(t.name)
+			if own then refresh(t, own, true) end
+			if owns and not (own and ns.db.macros.perCharacter) then refresh(t, idx, false) end
 		end
 	end
 	return n, kept

@@ -198,9 +198,10 @@ local callDownSince      -- när luckorna först sågs (en kort väntan: du kans
 
 -- Flera fiender nära dig (som ShamanAlerts villkor på antal fiender): i strid, minst aoeMin stycken inom
 -- 10 yd enligt namnskyltarna. Ger antalet, eller nil (för få, inte i strid, avstängt eller går inte att räkna).
-function AD:AoeCount()
+-- always: räkna även när AoE-tipset är avstängt (Fire Nova-varningen bredvid karaktären har sin egen kryssruta).
+function AD:AoeCount(always)
 	local cfg = ns.char.advisor
-	if cfg.aoe == false or not InCombatLockdown() or not ns.Enemies then return nil end
+	if (cfg.aoe == false and not always) or not InCombatLockdown() or not ns.Enemies then return nil end
 	local n = ns.Enemies:Near(10)
 	local min = tonumber(cfg.aoeMin) or 3
 	if n and n >= min then return n end

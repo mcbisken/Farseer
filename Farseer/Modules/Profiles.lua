@@ -8,7 +8,39 @@ local PR = ns.module("Profiles")
 
 -- Det i karaktärsinställningarna som hör till en profil (inte t.ex. keybind-backup eller inlärda tider)
 PR.CHAR_KEYS = { "mode", "autoMode", "situations", "callSet", "seqReset", "bars", "counterTotems", "advisor",
-	"reminders", "hud", "totemAlerts", "gear", "leveling", "procs", "fade", "supplies", "nextSpell", "readySound" }
+	"reminders", "hud", "totemAlerts", "gear", "leveling", "procs", "fade", "supplies", "nextSpell", "readySound",
+	"charAlerts" }
+
+-- Tal med gränser, som stegarna i fönstret har dem: en importerad profil kan innehålla vad som helst
+-- { tabell (nil = karaktärens rot), nyckel, min, max, heltal }
+local LIMITS = {
+	{ nil, "callSet", 1, 3, true }, { nil, "seqReset", 3, 60, true },
+	{ "fade", "alpha", 0, 0.9 },
+	{ "advisor", "aoeMin", 2, 8, true },
+	{ "reminders", "imbueMinutes", 1, 30, true },
+	{ "leveling", "hitSpell", 1, 20, true }, { "leveling", "hitMelee", 1, 20, true },
+	{ "totemAlerts", "expireSec", 5, 60, true },
+	{ "procs", "manaPct", 5, 60 }, { "procs", "shieldLow", 1, 2, true }, { "procs", "bossLead", 1, 10, true },
+	{ "procs", "mwOverlaySize", 100, 320 }, { "procs", "mwOverlayDist", 60, 300 }, { "procs", "mwOverlayY", -200, 200 },
+	{ "charAlerts", "size", 28, 72 }, { "charAlerts", "dist", 100, 500 }, { "charAlerts", "y", -300, 300 },
+	{ "charAlerts", "rx", -500, 500 }, { "charAlerts", "ry", -300, 350 },
+}
+local function limit(char)
+	for _, l in ipairs(LIMITS) do
+		local t = char
+		if l[1] then t = char[l[1]] end
+		local v = type(t) == "table" and t[l[2]]
+		if type(v) == "number" then
+			if v ~= v then
+				t[l[2]] = nil   -- NaN: standardvärdet fylls i
+			else
+				v = math.max(l[3], math.min(l[4], v))
+				if l[5] then v = math.floor(v + 0.5) end
+				t[l[2]] = v
+			end
+		end
+	end
+end
 
 ---------------------------------------------------------------------------------------------------
 -- Serialisering
@@ -285,6 +317,9 @@ function PR.Sanitize(p)
 		local d = ns.DEFAULTS.char[k]
 		if type(d) == "table" and type(char[k]) == "table" then conform(char[k], d) end
 	end
+	limit(char)
+	-- Inlärt på karaktären (sköldens buff har setts), ingen inställning
+	if type(char.charAlerts) == "table" then char.charAlerts.shieldSeen = nil end
 	out.char = char
 	out.macros = macroSettings(p.macros)
 	if type(p.custom) == "table" then
@@ -328,6 +363,7 @@ end
 function PR:Snapshot()
 	local char = {}
 	for _, k in ipairs(self.CHAR_KEYS) do char[k] = ns.copy(ns.char[k]) end
+	if type(char.charAlerts) == "table" then char.charAlerts.shieldSeen = nil end   -- inlärt, ingen inställning
 	return {
 		v = 1,
 		addon = ns.VERSION,
@@ -359,6 +395,7 @@ function PR:Apply(p, opts)
 	if InCombatLockdown() then return false, "can't switch profiles in combat" end
 	-- Även sparade profiler: de kan ha importerats av en äldre version
 	p = PR.Sanitize(p)
+	local shieldSeen = type(ns.char.charAlerts) == "table" and ns.char.charAlerts.shieldSeen or nil
 	for _, k in ipairs(self.CHAR_KEYS) do
 		local v, d = p.char[k], ns.DEFAULTS.char[k]
 		if v ~= nil and (d == nil or type(v) == type(d)) then
@@ -377,6 +414,7 @@ function PR:Apply(p, opts)
 		end
 	end
 	ns.merge(ns.char, ns.DEFAULTS.char)
+	ns.char.charAlerts.shieldSeen = shieldSeen
 	applyInto(ns.db.macros, p.macros, ns.DEFAULTS.account.macros)
 	if not (opts and opts.charOnly) then
 		for _, k in ipairs({ "custom", "fearMobs", "bossRules", "fightReminders" }) do

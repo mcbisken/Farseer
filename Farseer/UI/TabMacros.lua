@@ -48,6 +48,8 @@ local function selectTemplate(t)
 end
 
 local function selectCustom(i)
+	-- Listan kan ha krympt under det valda numret (en laddad profil): då är det ett nytt makro, inte en lucka
+	if i and not ns.db.custom[i] then i = nil end
 	local c = ns.db.custom[i]
 	state.edited = false
 	state.sel, state.customIndex = nil, i
@@ -279,6 +281,10 @@ local function build(panel)
 		local perChar = perCharCheck:GetChecked() and true or false
 		local ok, msg = ME:SaveEdited(name, body, perChar)
 		ns.print("%s: %s", name, ok and msg or ("|cffff4040" .. tostring(msg) .. "|r"))
+		if ok and ME:Exists(name) then
+			createBtn:SetText("Update in game")
+			if not state.customIndex then deleteBtn:Show() end
+		end
 		refreshList()
 	end, "Creates or updates the macro in game with the text in the box (including your edits). "
 		.. "A template you have edited is marked \"edited\" and is left alone by automatic updates.")

@@ -32,6 +32,9 @@ local function textOf(items, value)
 end
 
 local columns = {}        -- [1] = en fiende, [2] = flera: { head, rows = { num, icon, name, text } }
+-- Ljudkortet: en rad per cooldown du kan (de andra göms), och det som står under raderna flyttas efter
+local sound = { rows = {}, tail = {} }
+UI.ROTATION_SOUND = sound
 local emptyText
 UI.ROTATION_COLUMNS = columns
 
@@ -168,11 +171,11 @@ local function build(p)
 			.. "sound effects turned down.")
 	play:SetPoint("LEFT", ddrop, "RIGHT", 6, 0)
 	-- Per spell: av/på och valfritt ett eget ljud, så att du hör vilken cooldown det är
+	sound.card, sound.top, sound.height = rc, r.y, 318
 	for _, sp in ipairs(RS.SPELLS) do
 		local name = sp[1]
 		local ck = track(UI.Check(rc, name, function() return rsnd.spells[name] ~= false end,
 			function(v) rsnd.spells[name] = (v == false) and false or nil end))
-		r:Add(ck, 26, 4)
 		local sdrop = track(UI.Dropdown(rc, 164, function()
 			local own = rsnd.sounds[name]
 			return own and RS:Name(own) or "Same as above"
@@ -181,22 +184,58 @@ local function build(p)
 			RS:Preview(RS:Choice(name))
 		end))
 		sdrop:SetPoint("LEFT", ck, "LEFT", 182, 0)
+		table.insert(sound.rows, { name = name, check = ck, drop = sdrop })
 	end
-	r:Gap(4)
-	r:Add(track(UI.Check(rc, "Say the spell's name aloud", function() return rsnd.speak end, function(v)
+	sound.none = UI.Note(rc, "You don't know any of the big cooldowns yet.", RW - 24)
+	local function tail(w, h, dx) table.insert(sound.tail, { w = w, h = h, dx = dx or 0 }) end
+	tail(track(UI.Check(rc, "Say the spell's name aloud", function() return rsnd.speak end, function(v)
 		rsnd.speak = v
 		if v then ns.Alert:Speak("Nature's Swiftness ready") end
 	end, "The game's text-to-speech reads \"Nature's Swiftness ready\" after the sound. The voice is the one set in the "
 		.. "game's accessibility options.")), 24)
-	r:Add(track(UI.Check(rc, "Also write the spell's name on screen", function() return rsnd.text ~= false end,
+	tail(track(UI.Check(rc, "Also write the spell's name on screen", function() return rsnd.text ~= false end,
 		function(v) rsnd.text = v end, "A short line in the middle of the screen, where the game writes its red error texts.")), 28)
-	local rnote = UI.Note(rc, "Only spells you know make a sound. Sound packs from other addons (LibSharedMedia) show up "
-		.. "in the lists.", RW - 24)
-	r:Add(rnote, 30, 6)
+	tail(UI.Note(rc, "Only the cooldowns you know are listed. Sound packs from other addons (LibSharedMedia) show up in the "
+		.. "lists.", RW - 24), 30, 6)
+end
+
+-- Raderna för cooldowns du kan, uppifrån och ned; resten göms (Lightning Mastery eller Elemental Mastery,
+-- rasförmågan bara för orc och troll)
+local function layoutSound()
+	local rc = sound.card
+	if not rc then return end
+	local y, n = sound.top, 0
+	for _, row in ipairs(sound.rows) do
+		local known = ns.Spellbook:Knows(row.name)
+		row.known = known
+		row.check:SetShown(known)
+		row.drop:SetShown(known)
+		if known then
+			row.check:ClearAllPoints()
+			row.check:SetPoint("TOPLEFT", rc, "TOPLEFT", 10, y)
+			y, n = y - 26, n + 1
+		end
+	end
+	sound.none:SetShown(n == 0)
+	if n == 0 then
+		sound.none:ClearAllPoints()
+		sound.none:SetPoint("TOPLEFT", rc, "TOPLEFT", 12, y - 4)
+		y = y - 26
+	end
+	y = y - 4
+	for _, t in ipairs(sound.tail) do
+		t.w:ClearAllPoints()
+		t.w:SetPoint("TOPLEFT", rc, "TOPLEFT", 6 + t.dx, y)
+		y = y - t.h
+	end
+	sound.bottom = y
+	-- Kortet följer innehållet (fem rader ryms i grundhöjden, en sjätte gör det högre)
+	rc:SetHeight(math.max(sound.height or 318, 10 - y))
 end
 
 local function refresh()
 	for _, w in ipairs(widgets) do if w.Refresh then w:Refresh() end end
+	layoutSound()
 	local spec = ns.NextSpell:Spec()
 	if columns[1] then
 		fillColumn(columns[1], spec, "single")

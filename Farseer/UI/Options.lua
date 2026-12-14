@@ -138,8 +138,13 @@ UI.SelectTab = selectTab
 -- Automatisk uppdatering (t.ex. PvE/PvP-byte vid zonbyte) får inte skriva över något man håller på att skriva
 function UI.RefreshCurrent()
 	if not (main and main:IsShown() and current) then return end
+	-- Bara en ruta i det här fönstret räknas: chattrutan har fokus medan ett /farseer-kommando körs
 	local focus = GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()
-	if focus then return end
+	local hops = 0
+	while type(focus) == "table" and focus.GetParent and hops < 30 do
+		if focus == main then return end
+		focus, hops = focus:GetParent(), hops + 1
+	end
 	selectTab(current)
 end
 

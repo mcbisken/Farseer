@@ -218,6 +218,10 @@ function AL:Show(key, spell, title, text, color, force, prio)
 	return true
 end
 
+-- Nästa varning med den här nyckeln låter och läses upp även om den förra kom nyss: en ny cast att
+-- avbryta eller en påminnelse som upprepas är en ny händelse, inte samma varning en gång till
+function AL:ResetSound(key) lastSound[key], lastSpeak[key] = nil, nil end
+
 -- prio: standard info. Returnerar true om den visades (en viktigare varning kan vara uppe).
 function AL:Flash(key, spell, title, text, color, seconds, prio)
 	prio = prioOf(prio) or AL.PRIO.info

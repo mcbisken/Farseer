@@ -429,6 +429,8 @@ function PC:Maelstrom()
 	end
 	local est = self:MaelstromFromCost()
 	if est ~= nil then return est, raw, a, true end
+	-- Uppslaget gick inte (aurorna är låsta): okänt, inte noll stackar
+	if blocked and not present(a) then n = nil end
 	return n, raw, a, false
 end
 
@@ -1423,14 +1425,16 @@ function PC:CheckWaterBreathing()
 	if left <= 0 or left >= WB_LOW then return end
 	local key = ns.field(a, "auraInstanceID") or exp
 	if wbWarned == key then return end
-	wbWarned = key
 	local r = reagent("Water Breathing")
 	local n = r and ns.get(C_Item and C_Item.GetItemCount, r.item)
 	local text = string.format("%d s left. Recast it or head for the surface.", math.ceil(left))
 	if r and type(n) == "number" and n <= 0 and not (ns.Leveling and ns.Leveling.ReagentFree and ns.Leveling:ReagentFree()) then
 		text = string.format("%d s left and no %s — head for the surface.", math.ceil(left), r.name)
 	end
-	ns.Alert:Flash("waterbreathing", "Water Breathing", "WATER BREATHING ENDING", text, { 0.3, 0.7, 1 }, 4, "info")
+	-- Räknas som sagd först när den visades: en viktigare varning kan stå i vägen just nu
+	if ns.Alert:Flash("waterbreathing", "Water Breathing", "WATER BREATHING ENDING", text, { 0.3, 0.7, 1 }, 4, "info") then
+		wbWarned = key
+	end
 end
 
 ---------------------------------------------------------------------------------------------------
@@ -2039,10 +2043,10 @@ function PC:CheckMana()
 		return
 	end
 	if pct < limit and manaArmed then
-		manaArmed = false
+		-- Avfyrad först när den verkligen visades: en viktigare varning kan stå i vägen just nu
 		local spell, text = self:ManaAdvice()
-		ns.Alert:Flash("lowmana", spell or "Mana Spring Totem", string.format("LOW MANA (%d %%)", math.floor(pct)), text,
-			{ 0.3, 0.55, 1 }, 4, "advice")
+		if ns.Alert:Flash("lowmana", spell or "Mana Spring Totem", string.format("LOW MANA (%d %%)", math.floor(pct)), text,
+			{ 0.3, 0.55, 1 }, 4, "advice") then manaArmed = false end
 	end
 end
 
@@ -2207,19 +2211,23 @@ function PC:UpdatePurge()
 	f.count:SetTextColor(1, 1, 1)
 	if flashOn() then f.glow:On() else f.glow:Off() end
 	setShown(f, true)
-	if cfg().purgeAlertPvp and ns.Bars:Mode() == "PVP" then
-		-- Bara buffar som är värda att Purga: i PvP har nästan alla Fortitude/Intellect/Mark
-		local worth
-		for _, b in ipairs(list) do
-			if type(b.name) == "string" and ns.PURGE_PRIORITY and ns.PURGE_PRIORITY[b.name] then worth = b break end
-		end
-		local guid = ns.get(UnitGUID, "target") or "target"
-		local key = worth and (guid .. ":" .. worth.name)
-		if key and not purgeWarned[key] then
-			purgeWarned[key] = true
-			ns.Alert:Flash("purge", "Purge", "PURGE: " .. worth.name:upper(),
-				"Target has " .. #list .. " buff(s) that Purge removes.", { 0.75, 0.45, 1 }, 2.5, "info")
-		end
+	self:PurgeAlert(list)
+end
+
+-- PURGE-varningen i PvP-läge, en gång per mål och buff (list = buffarna på target som Purge tar)
+function PC:PurgeAlert(list)
+	if not (cfg().purgeAlertPvp and ns.Bars:Mode() == "PVP") then return end
+	-- Bara buffar som är värda att Purga: i PvP har nästan alla Fortitude/Intellect/Mark
+	local worth
+	for _, b in ipairs(list) do
+		if type(b.name) == "string" and ns.PURGE_PRIORITY and ns.PURGE_PRIORITY[b.name] then worth = b break end
+	end
+	local guid = ns.get(UnitGUID, "target") or "target"
+	local key = worth and (guid .. ":" .. worth.name)
+	-- Räknas som sagd först när den visades: en viktigare varning kan stå i vägen just nu
+	if key and not purgeWarned[key] and ns.Alert:Flash("purge", "Purge", "PURGE: " .. worth.name:upper(),
+		"Target has " .. #list .. " buff(s) that Purge removes.", { 0.75, 0.45, 1 }, 2.5, "info") then
+		purgeWarned[key] = true
 	end
 end
 
@@ -2272,7 +2280,10 @@ function PC:OnUnitCast(event, unit)
 		local c = self:ReadCast(unit) or { start = GetTime(), channel = event == "UNIT_SPELLCAST_CHANNEL_START" }
 		c.unit = unit
 		casts[unit] = c
-		if cfg().enemyCastAlertPvp and ns.Bars:Mode() == "PVP" then
+		-- Focus som också är ditt target: samma cast kommer en gång per enhet, men ska bara ge en varning
+		local dup = unit == "focus" and ns.get(UnitIsUnit, "focus", "target") == true
+		if not dup and cfg().enemyCastAlertPvp and ns.Bars:Mode() == "PVP" then
+			ns.Alert:ResetSound("cast-" .. unit)   -- varje ny cast låter (varningen kommer bara när du kan avbryta)
 			-- Earth Shock bara om den är redo och casten går att avbryta, annars Grounding Totem om den är
 			-- redo, annars ingen varning (inget att trycka på)
 			local what = c.name and c.name:upper() or (UNIT_LABEL[unit]:upper() .. " CASTING")
@@ -2459,6 +2470,27 @@ function PC:UpdateFast()
 	end
 end
 
+-- Rutan är gömd: det som inte är ritning ska gå ändå. Ljudet vid 5 Maelstrom, inlärningen av Lightning
+-- Bolts kostnad (antalet i strid) och PURGE-varningen i PvP, som ställs in på en annan flik.
+function PC:UpdateHidden()
+	if not frame or frame:IsShown() or not ns.isShaman then return end
+	local c = cfg()
+	if c.maelstrom and ns.Spellbook:Knows("Maelstrom Weapon") then
+		local n = self:Maelstrom()
+		local max = ns.MAELSTROM_MAX or 5
+		if n then
+			if n >= max and (mwLast or 0) < max and c.maelstromSound then
+				pcall(PlaySound, SOUNDKIT and SOUNDKIT.ALARM_CLOCK_WARNING_3 or 12889, "Master")
+			end
+			mwLast = n
+		end
+	end
+	if c.purge and c.purgeAlertPvp and ns.Bars:Mode() == "PVP" and ns.Spellbook:Knows("Purge") and maybeHostile("target") then
+		local list = self:Purgeable("target")
+		if list and #list > 0 then self:PurgeAlert(list) end
+	end
+end
+
 function PC:Update()
 	if not frame or not frame:IsShown() then
 		if ns.Reminders and ns.Reminders.SetShieldCharges then ns.Reminders:SetShieldCharges(nil) end
@@ -2567,10 +2599,16 @@ function PC:OnShamanLogin()
 	end)
 	ns.listen("BARS_LAYOUT", function() PC:Layout() end)
 	ns.listen("PROCS_CHANGED", function() PC:Refresh() end)
+	-- En laddad profil kan ha annan storlek och andra av/på-val: spelets behållare byggs om efter dem
+	-- (profiler laddas aldrig i strid)
+	ns.listen("PROFILE_LOADED", function() PC:Refresh() end)
 	ns.listen("TOTEMS_CHANGED", function() PC:OnTotemsChanged() end)
 	ns.listen("SPELLS_CHANGED", function() PC:Refresh() end)
 	ns.every(0.5, "procs-mana", function() PC:CheckMana() end)
 	-- Egen takt: bågarna runt karaktären ska följa stackarna även när procs-rutan är gömd
 	ns.every(0.5, "procs-mw-overlay", function() PC:UpdateOverlayFallback() end)
 	ns.every(0.5, "procs-water-breathing", function() PC:CheckWaterBreathing() end)
+	ns.every(0.5, "procs-hidden", function() PC:UpdateHidden() end)
+	-- Behållarna byggs här och inte först vid nästa SPELLS_CHANGED: efter en /reload kommer den inte alltid
+	self:SetupBoxes()
 end

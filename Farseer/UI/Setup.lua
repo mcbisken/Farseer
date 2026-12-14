@@ -71,7 +71,7 @@ function SU:Apply(c)
 		for _, cat in ipairs({ s.cat, "Totems", "PvP", "Utility" }) do ME:CreateCategory(cat, other) end
 		if other then
 			table.insert(out, "Macros: existing account macros were kept (another character owns them). "
-				.. "Use Refresh on the Macros tab to take them over.")
+				.. "Use Update macros on the Overview tab to take them over.")
 		end
 	end
 	local b = byId(BINDS, c.binds)

@@ -1,7 +1,7 @@
 -- Ljud när en stor cooldown blir redo igen (Nature's Swiftness, Mana Tide, Lightning Mastery, Rage of the
--- Farseer). Cooldowns går inte att läsa i strid, så tiden räknas från din cast: spellens grundcooldown om
--- klienten ger den, annars tabellen här. Går cooldownen att läsa när tiden är ute (utanför strid) och
--- spellen inte är redo än, väntar ljudet på den riktiga tiden.
+-- Farseer, och rasförmågan: Blood Fury eller Berserking). Cooldowns går inte att läsa i strid, så tiden
+-- räknas från din cast: spellens grundcooldown om klienten ger den, annars tabellen här. Går cooldownen att
+-- läsa när tiden är ute (utanför strid) och spellen inte är redo än, väntar ljudet på den riktiga tiden.
 --
 -- Vilket ljud (v2.16, som andra cooldown-addons gör): WeakAuras låter dig välja bland inspelade ljud, spelets
 -- egna (Sound Kit ID) och allt andra addons har anmält till LibSharedMedia; MochaAlerts och CDPulse har ett ljud
@@ -54,6 +54,9 @@ local SPELLS = {
 	{ "Lightning Mastery", 180 },
 	{ "Elemental Mastery", 180 },
 	{ "Rage of the Farseer", 120 },
+	-- Rasförmågan står i rotationen sedan v2.15.1 (direkt efter den stora cooldownen)
+	{ "Blood Fury", 120 },
+	{ "Berserking", 180 },
 }
 RS.SPELLS = SPELLS
 local byName = {}

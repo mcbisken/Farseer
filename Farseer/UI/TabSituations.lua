@@ -62,34 +62,45 @@ local function makeRow(i)
 		if l[i + 1] then l[i], l[i + 1] = l[i + 1], l[i]; apply(); refresh() end
 	end, "Move down")
 	r.down:SetPoint("LEFT", 24, -9)
+	-- Listan kan byta (PvE/PvP) eller ordnas om medan du skriver: texten hör till situationen du började i
+	-- (r.editing), inte till den som råkar stå på raden när du lämnar rutan.
+	local function target() return r.editing or list()[i] end
 	r.name = UI.EditBox(r, 110, function(_, text)
-		local s = list()[i]
+		local s = target()
 		text = ns.trim(text)
 		if s and text ~= "" then s.name = text; apply(); refresh() end
 	end)
 	r.name:SetMaxLetters(14)
-	r.name:SetPoint("LEFT", 54, 8)
+	r.name:SetHeight(18)
+	r.name:SetPoint("LEFT", 54, 9)
+	r.name:HookScript("OnEditFocusGained", function() r.editing = list()[i] end)
 	r.name:HookScript("OnEditFocusLost", function(self)
-		local s = list()[i]
+		local s = target()
+		r.editing = nil
 		if s and ns.trim(self:GetText()) ~= "" and ns.trim(self:GetText()) ~= s.name then
-			s.name = ns.trim(self:GetText()); apply(); refresh()
+			s.name = ns.trim(self:GetText()); apply()
 		end
+		refresh()
 	end)
 	-- Rutan visar en varning i beskrivningens ställe när setet har ett problem (r.warnText). Varningen får
 	-- aldrig sparas som beskrivning: när du klickar i rutan byts den mot din egen text.
 	local function saveDesc(text)
-		local s = list()[i]
+		local s = target()
 		if s and text ~= r.warnText then s.desc = text end
 	end
 	r.desc = UI.EditBox(r, 110, function(_, text) saveDesc(text) end)
+	r.desc:SetHeight(18)
 	r.desc:SetPoint("LEFT", 54, -9)
 	r.desc:HookScript("OnEditFocusGained", function(self)
 		local s = list()[i]
+		r.editing = s
 		if s and r.warnText then self:SetText(s.desc or "") end
 	end)
 	r.desc:HookScript("OnEditFocusLost", function(self)
 		saveDesc(self:GetText())
-		if r.warnText then refresh() end   -- varningen tillbaka
+		local moved = r.editing ~= list()[i]
+		r.editing = nil
+		if r.warnText or moved then refresh() end   -- varningen tillbaka, eller radens egen text
 	end)
 	r.desc:SetFontObject(GameFontHighlightSmall)
 	r.drops = {}

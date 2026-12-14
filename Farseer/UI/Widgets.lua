@@ -278,6 +278,12 @@ function UI.Check(parent, label, get, set, tip)
 		for _, t in ipairs(edges) do t:SetColorTexture(e[1], e[2], e[3], 1) end
 	end
 	cb.Paint = paint
+	-- Sätts rutan utifrån (inte via klick eller Refresh) ska fyllningen följa med
+	local setChecked = cb.SetChecked
+	cb.SetChecked = function(self, on)
+		setChecked(self, on)
+		paint(self)
+	end
 	local hl = cb:CreateTexture(nil, "HIGHLIGHT")
 	hl:SetPoint("TOPLEFT", box, "TOPLEFT", 1, -1)
 	hl:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -1, 1)
