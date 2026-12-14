@@ -19,6 +19,7 @@ local HELP = {
 	"|cffffd100/farseer check|r — pre-raid checklist (shield, imbue, food, flask, Ankh ...)",
 	"|cffffd100/farseer supplies|r — what you carry of water, Ankh, potions, stones and durability",
 	"|cffffd100/farseer remind|r — your fight reminders; |cffffd100remind 1:30 Tremor Totem|r adds one for your target (no target: every fight)",
+	"|cffffd100/farseer rotation|r — your priority list in the chat; |cffffd100rotation enhancement|r (elemental, restoration) shows another spec's",
 	"|cffffd100/farseer trainer|r — what's waiting at the trainer",
 	"|cffffd100/farseer gear <set>|r — switch equipment set",
 	"|cffffd100/farseer profile save|load <name>|r — save or load a profile",
@@ -155,6 +156,15 @@ function ns.Slash(msg)
 		else
 			ns.Options:Open("healing")
 		end
+	elseif cmd == "rotation" or cmd == "rot" then
+		-- /farseer rotation [spec]: listan i chatten (din egen spec om ingen anges)
+		local want = rest:lower()
+		local spec
+		for id in pairs(ns.ROTATION) do
+			if want ~= "" and id:find(want, 1, true) == 1 then spec = id end
+		end
+		ns.print(ns.NextSpell:ListText(spec))
+		if not spec and want ~= "" then ns.print("specs: enhancement, elemental, restoration") end
 	elseif cmd == "raid" then
 		if rest:lower() == "send" then
 			local ok, err = ns.RaidTotems:Send()
@@ -185,6 +195,7 @@ function ns.Slash(msg)
 		ns.print("enemies near you: %s", ns.Enemies:State())
 		ns.print("aura sounds: %s", ns.AuraSounds:State())
 		ns.print("next spell: %s", ns.NextSpell:State())
+		ns.print("rotation list: %s", ns.RotationList:State())
 		ns.print("cooldown sounds: %s", ns.ReadySound:State())
 		ns.print("fight reminders: %s", ns.FightReminders:State())
 		ns.print("shield display: %s", ns.Procs:ShieldBoxState())

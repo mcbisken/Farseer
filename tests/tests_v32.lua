@@ -98,7 +98,7 @@ test("v32: nästa spell för Enhancement", function()
 	c.spec, c.totem, c.aoe, c.cooldowns = "enhancement", true, true, false
 	local s = { fire = false }
 	local undo = scene(s)
-	check(NX:Pick() == "Searing Totem", "inget eld-totem: Searing först")
+	check(NX:Pick() == "Magma Totem", "inget eld-totem: Magma först (Wowheads lista sedan v2.15)")
 	s.aoe = 4
 	check(NX:Pick() == "Magma Totem", "flera fiender: Magma")
 	c.totem = false
@@ -128,7 +128,7 @@ test("v32: nästa spell för Enhancement", function()
 	check(NX:Pick() == "Stormstrike", "sedan Stormstrike")
 	s.busy = { Stormstrike = true }
 	s.mw = 5
-	check(NX:Pick() == "Chain Lightning", "5 Maelstrom med flera fiender: Chain Lightning")
+	check(NX:Pick() == "Lightning Bolt", "5 Maelstrom med flera fiender: Lightning Bolt (Wowheads lista sedan v2.15)")
 	c.aoe = false
 	check(NX:Pick() == "Lightning Bolt", "AoE-ordningen avstängd: Lightning Bolt")
 	-- Stormstrike utom räckvidd hoppas över
@@ -172,18 +172,23 @@ test("v32: nästa spell för Elemental och utan spec", function()
 	check(NX:Pick() == "Lightning Mastery", "med stora cooldowns: Lightning Mastery")
 	cast("Lightning Mastery")
 	c.cooldowns = false
-	-- Flera fiender: Fire Nova, sedan Chain Lightning, ingen Flame Shock
-	s.aoe, s.flame = 4, 0
+	-- Flera fiender (v2.15, Wowheads lista): Fire Nova mot 5 eller fler, Chain Lightning, Flame Shock, Lightning Bolt
+	s.aoe, s.flame = 5, 0
 	check(NX:Pick() == "Fire Nova", "flera fiender: Fire Nova")
 	cast("Fire Nova")
 	check(NX:Pick() == "Chain Lightning", "sedan Chain Lightning")
 	cast("Chain Lightning")
+	check(NX:Pick() == "Flame Shock", "sedan Flame Shock")
+	s.flame = 10
 	check(NX:Pick() == "Lightning Bolt", "sedan Lightning Bolt")
 	MOCK.time = MOCK.time + 300
-	-- Automatiskt: följer specen, Restoration och okänd spec får inget förslag
+	-- Automatiskt: följer specen. Restoration har en lista men inget förslag, okänd spec har ingen lista.
 	c.spec = "auto"
 	local undoSpec = stub(ns.Spec, { Current = function() return "restoration" end })
-	check(NX:Spec() == nil and NX:Pick() == nil, "Restoration: inget förslag")
+	check(NX:Spec() == "restoration" and NX:Pick() == nil, "Restoration: inget förslag")
+	undoSpec()
+	undoSpec = stub(ns.Spec, { Current = function() return nil end })
+	check(NX:Spec() == nil and NX:Pick() == nil, "okänd spec: ingen lista")
 	check(NX:ListText():find("No list", 1, true) ~= nil, "fliken säger att listan saknas")
 	undoSpec()
 	undoSpec = stub(ns.Spec, { Current = function() return "enhancement" end })

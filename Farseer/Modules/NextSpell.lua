@@ -1,9 +1,6 @@
--- Nästa spell: en ikon som visar vad prioritetslistan säger just nu, för Enhancement och Elemental.
--- Listorna följer Methods Forever-guider (1.60.1):
---   Enhancement: eld-totem -> Flame Shock uppe -> Stormstrike -> Lightning Bolt vid 5 Maelstrom -> Earth Shock
---                -> Fire Nova. Med flera fiender går Fire Nova före Stormstrike.
---   Elemental:   eld-totem -> Flame Shock uppe -> (Lightning Mastery) -> Lava Burst -> Lightning Bolt.
---                Med flera fiender: Magma Totem -> Fire Nova -> Chain Lightning.
+-- Rotationen: går igenom prioritetslistan för din spec (Data\Rotation.lua, Wowheads Forever-guider) och säger
+-- vilket steg som gäller nu. Två ramar visar svaret: ikonen "nästa spell" här (Enhancement och Elemental) och
+-- hela listan i Modules\RotationList.lua (alla tre specs).
 -- Cooldowns och auror går inte att läsa i strid, så allt räknas från dina egna casts: Stormstrike och
 -- shocks via HUD:ens klocka, Flame Shock via HUD:ens timer, övriga via klockorna här.
 
@@ -17,7 +14,7 @@ local previewUntil = 0
 
 -- Används när klienten inte ger spellens grundcooldown
 local FALLBACK_CD = {
-	["Fire Nova"] = 10, ["Chain Lightning"] = 6, ["Lava Burst"] = 8,
+	["Fire Nova"] = 10, ["Chain Lightning"] = 6, ["Lava Burst"] = 8, ["Riptide"] = 6,
 	["Lightning Mastery"] = 180, ["Elemental Mastery"] = 180, ["Rage of the Farseer"] = 120,
 }
 NX.FALLBACK_CD = FALLBACK_CD
@@ -53,95 +50,156 @@ local function hostileTarget()
 	return ns.get(UnitExists, "target") == true and ns.get(UnitCanAttack, "player", "target") == true
 		and ns.get(UnitIsDeadOrGhost, "target") ~= true
 end
+NX.HostileTarget = hostileTarget
 
 local function fireStanding() return ns.Totems:SlotStanding(ns.SLOT.FIRE) == true end
 
--- Eld-totemet att lägga: Magma med flera fiender, annars Searing (det du kan)
-local function fireTotem(aoe)
-	local order = aoe and { "Magma Totem", "Searing Totem" } or { "Searing Totem", "Magma Totem" }
-	for _, t in ipairs(order) do
-		if knows(t) then return t end
-	end
-end
-
-local function mastery()
-	if knows("Lightning Mastery") then return "Lightning Mastery" end
-	if knows("Elemental Mastery") then return "Elemental Mastery" end
-end
-
--- Vilken lista gäller: specen från talangerna, eller ditt eget val på Combat-fliken
+-- Vilken lista gäller: specen från talangerna, eller ditt eget val på fliken Rotation
 function NX:Spec()
 	local want = cfg().spec
-	if want == "enhancement" or want == "elemental" then return want end
+	if ns.ROTATION[want] then return want end
 	local s = ns.Spec and ns.Spec:Current()
-	if s == "enhancement" or s == "elemental" then return s end
+	if ns.ROTATION[s] then return s end
 	return nil
+end
+
+-- "single" eller "aoe". Skada: flera fiender nära dig (gränsen på fliken Around you). Restoration: grupplistan
+-- i en raid, annars den för ett mål (vem som är skadad går inte att se).
+function NX:Mode(spec)
+	spec = spec or self:Spec()
+	if spec == "restoration" then
+		return ns.get(IsInRaid) == true and "aoe" or "single"
+	end
+	if cfg().aoe ~= false and ns.Advisor ~= nil and ns.Advisor:AoeCount() ~= nil then return "aoe" end
+	return "single"
+end
+
+-- Spellen ett steg står för. Eld-totemet: guidens, eller ditt eget val mot en fiende; det andra om du inte kan det.
+local OTHER_FIRE = { ["Magma Totem"] = "Searing Totem", ["Searing Totem"] = "Magma Totem" }
+local function stepSpell(step, mode)
+	if step.totem then
+		local want = step.totem
+		local own = cfg().fireTotem
+		if mode == "single" and OTHER_FIRE[own] then want = own end
+		if not knows(want) and knows(OTHER_FIRE[want]) then return OTHER_FIRE[want] end
+		return want
+	end
+	if step.alt and not knows(step.spell) and knows(step.alt) then return step.alt end
+	return step.spell
+end
+
+-- Villkoren i Data\Rotation.lua: gäller steget nu, och varför (x = läget, se NX:Steps)
+local WHEN = {
+	nofire = function(x) return not x.fire, "no fire totem" end,
+	flame = function(x) return x.shock and x.flame <= REFRESH, "Flame Shock is down" end,
+	cooldown = function(x, spell) return NX:Ready(spell, x.now), "cooldown" end,
+	strike = function(x, spell) return NX:Ready(spell, x.now) and ns.HUD.InRange(spell) ~= false, "off cooldown" end,
+	maelstrom = function()
+		local mw = ns.Procs and ns.Procs:Maelstrom()
+		return type(mw) == "number" and mw >= (ns.MAELSTROM_MAX or 5), "5 Maelstrom"
+	end,
+	shock = function(x) return x.shock, "shock ready" end,
+	nova = function(x, spell, step)
+		if not (x.fire and NX:Ready(spell, x.now)) then return false end
+		if step.min and (x.count or 0) < step.min then return false end
+		return true, x.aoe and "several enemies" or "off cooldown"
+	end,
+	ready = function(x, spell) return NX:Ready(spell, x.now), x.aoe and "several enemies" or "off cooldown" end,
+	lava = function(x, spell) return NX:Ready(spell, x.now) and x.flame > REFRESH, "Flame Shock is up" end,
+	filler = function() return true, "filler" end,
+}
+
+-- Stegen i listan som gäller nu, bara spells du kan: { spell, text, lit, pick, why, manual }.
+--   lit = går att trycka nu, pick = det första sådana steget (det listan säger), manual = ditt eget val
+--   (läkning, och totem/cooldowns när du har stängt av dem): lyser när den är redo men föreslås aldrig.
+-- Tabellen återanvänds vid nästa anrop: läs den direkt, spara den inte.
+local steps, pool = {}, {}
+function NX:Steps(now, spec, mode)
+	now = now or GetTime()
+	spec = spec or self:Spec()
+	local lists = spec and ns.ROTATION[spec]
+	if not lists then return nil end
+	mode = mode or self:Mode(spec)
+	local c = cfg()
+	local x = pool.x or {}
+	pool.x = x
+	x.now, x.aoe, x.fire = now, mode == "aoe", fireStanding()
+	x.flame, x.shock = ns.HUD:FlameLeft(now), ns.HUD:Ready("Earth Shock", now)
+	x.count = ns.Advisor ~= nil and ns.Advisor:AoeCount() or nil
+	local n, picked = 0, false
+	for _, step in ipairs(lists[mode]) do
+		local spell = not step.note and stepSpell(step, mode)
+		if spell and knows(spell) then
+			local manual = step.when == "manual" or (step.when == "nofire" and c.totem == false)
+				or (step.when == "cooldown" and not c.cooldowns)
+			local lit, why
+			if manual then
+				if step.totem then lit = not x.fire else lit = self:Ready(spell, now) end
+			else
+				lit, why = WHEN[step.when](x, spell, step)
+			end
+			n = n + 1
+			local row = pool[n] or {}
+			pool[n] = row
+			row.spell, row.text, row.manual, row.lit, row.why = spell, step.text, manual, lit and true or false, why
+			row.pick = (lit and not manual and not picked) or false
+			if row.pick then picked = true end
+			steps[n] = row
+		end
+	end
+	for i = #steps, n + 1, -1 do steps[i] = nil end
+	return steps, spec, mode
 end
 
 -- Spellen att trycka nu och varför (nil = inget att föreslå)
 function NX:Pick(now)
-	now = now or GetTime()
-	local spec = self:Spec()
-	if not spec then return nil end
-	local c = cfg()
-	local aoe = c.aoe ~= false and ns.Advisor ~= nil and ns.Advisor:AoeCount() ~= nil
-	local fire = fireStanding()
-	local flameLeft = ns.HUD:FlameLeft(now)
-	local shock = ns.HUD:Ready("Earth Shock", now)
-	local nova = knows("Fire Nova") and fire and self:Ready("Fire Nova", now)
-
-	if c.totem ~= false and not fire then
-		local t = fireTotem(aoe)
-		if t then return t, "no fire totem" end
+	local list = self:Steps(now)
+	if not list then return nil end
+	for _, s in ipairs(list) do
+		if s.pick then return s.spell, s.why end
 	end
-	if spec == "enhancement" then
-		if knows("Flame Shock") and shock and flameLeft <= REFRESH then return "Flame Shock", "Flame Shock is down" end
-		if c.cooldowns and knows("Rage of the Farseer") and self:Ready("Rage of the Farseer", now) then
-			return "Rage of the Farseer", "cooldown"
-		end
-		if aoe and nova then return "Fire Nova", "several enemies" end
-		if knows("Stormstrike") and self:Ready("Stormstrike", now) and ns.HUD.InRange("Stormstrike") ~= false then
-			return "Stormstrike", "off cooldown"
-		end
-		local mw = ns.Procs and ns.Procs:Maelstrom()
-		if type(mw) == "number" and mw >= 5 then
-			if aoe and knows("Chain Lightning") and self:Ready("Chain Lightning", now) then return "Chain Lightning", "5 Maelstrom" end
-			if knows("Lightning Bolt") then return "Lightning Bolt", "5 Maelstrom" end
-		end
-		if knows("Earth Shock") and shock then return "Earth Shock", "shock ready" end
-		if nova then return "Fire Nova", "off cooldown" end
-		return nil
-	end
-	-- Elemental
-	if aoe then
-		if nova then return "Fire Nova", "several enemies" end
-	elseif knows("Flame Shock") and shock and flameLeft <= REFRESH then
-		return "Flame Shock", "Flame Shock is down"
-	end
-	if c.cooldowns then
-		local m = mastery()
-		if m and self:Ready(m, now) then return m, "cooldown" end
-	end
-	if aoe then
-		if knows("Chain Lightning") and self:Ready("Chain Lightning", now) then return "Chain Lightning", "several enemies" end
-	elseif knows("Lava Burst") and self:Ready("Lava Burst", now) and flameLeft > REFRESH then
-		return "Lava Burst", "Flame Shock is up"
-	end
-	if knows("Lightning Bolt") then return "Lightning Bolt", "filler" end
 	return nil
 end
 
--- Listan i ord, för fliken Rotation
-local LISTS = {
-	enhancement = "Fire totem  >  Flame Shock when it is down  >  Stormstrike  >  Lightning Bolt at 5 Maelstrom  >  "
-		.. "Earth Shock  >  Fire Nova.  Several enemies: Magma Totem, and Fire Nova before Stormstrike.",
-	elemental = "Fire totem  >  Flame Shock when it is down  >  Lava Burst  >  Lightning Bolt.  "
-		.. "Several enemies: Magma Totem  >  Fire Nova  >  Chain Lightning  >  Lightning Bolt.",
-}
-function NX:ListText()
-	local spec = self:Spec()
-	if not spec then return "No list for your spec: the suggestion is for Enhancement and Elemental. Pick a list above to use one anyway." end
-	return "|cffffd100" .. (ns.SPEC_NAME[spec] or spec) .. ":|r  " .. LISTS[spec]
+-- Hur många steg du kan i en lista (ramen i RotationList.lua byggs för den längsta)
+function NX:Count(spec, mode)
+	local lists = ns.ROTATION[spec]
+	local n = 0
+	for _, step in ipairs(lists and lists[mode] or {}) do
+		if not step.note and knows(stepSpell(step, mode)) then n = n + 1 end
+	end
+	return n
+end
+
+-- Listan som guiden skriver den, för fliken Rotation: { name, icon, text, known, note }. Även steg du inte
+-- har lärt dig än (known = false) och sådant addonet inte kan avgöra (note).
+function NX:Reference(spec, mode)
+	local lists = ns.ROTATION[spec]
+	local out = {}
+	for _, step in ipairs(lists and lists[mode] or {}) do
+		local spell = not (step.note and step.name) and stepSpell(step, mode) or nil
+		local known = spell == nil or knows(spell)
+		if known or not step.extra then
+			table.insert(out, { name = step.name or spell, icon = ns.spellIcon(step.icon or spell), text = step.text,
+				known = known, note = step.note == true })
+		end
+	end
+	return out
+end
+
+-- Listan i ord: "Enhancement — One enemy: A > B. Several enemies: C > D."
+function NX:ListText(spec)
+	spec = spec or self:Spec()
+	if not spec then return "No list yet: Farseer can't tell your spec. Pick a list on the Rotation tab." end
+	local parts = {}
+	for _, mode in ipairs({ "single", "aoe" }) do
+		local names = {}
+		for _, r in ipairs(self:Reference(spec, mode)) do
+			if not r.note then table.insert(names, r.name) end
+		end
+		table.insert(parts, ns.ROTATION_MODES[spec][mode] .. ": " .. table.concat(names, " > "))
+	end
+	return "|cffffd100" .. (ns.SPEC_NAME[spec] or spec) .. "|r  " .. table.concat(parts, ".  ") .. "."
 end
 
 ---------------------------------------------------------------------------------------------------
@@ -200,12 +258,14 @@ function NX:Update()
 	local now = GetTime()
 	local b = bar()
 	if not b.show or not ns.isShaman then frame:Hide() return end
+	local spec = self:Spec()
 	if now < previewUntil or not ns.char.locked then
-		show(frame.spell or (self:Spec() == "elemental" and "Lightning Bolt" or "Stormstrike"), "preview")
+		show(frame.spell or (spec == "elemental" and "Lightning Bolt" or "Stormstrike"), "preview")
 		return
 	end
-	-- I strid mot ett fientligt mål som inte är en spelare (listorna gäller PvE)
-	if not (InCombatLockdown() and hostileTarget()) or ns.get(UnitIsPlayer, "target") == true then
+	-- I strid mot ett fientligt mål som inte är en spelare (listorna gäller PvE). En healer väljer själv:
+	-- Restoration har bara listan.
+	if spec == "restoration" or not (InCombatLockdown() and hostileTarget()) or ns.get(UnitIsPlayer, "target") == true then
 		frame:Hide()
 		frame.spell = nil
 		return
@@ -225,7 +285,8 @@ function NX:State()
 	local b = bar()
 	if not b.show then return "off" end
 	local spec = self:Spec()
-	if not spec then return "no list for your spec (Enhancement and Elemental only)" end
+	if not spec then return "no list: spec unknown (pick one on the Rotation tab)" end
+	if spec == "restoration" then return "restoration list: the icon is for Enhancement and Elemental" end
 	local spell, why = self:Pick()
 	return string.format("%s list, now: %s", spec, spell and (spell .. " (" .. tostring(why) .. ")") or "nothing")
 end

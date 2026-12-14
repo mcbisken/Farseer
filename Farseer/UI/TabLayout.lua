@@ -25,6 +25,7 @@ local FRAMES = {
 	{ "procs", "Procs box", "procs", { 20, 64, 36 }, "Maelstrom, Windfury and other procs. More on the Procs tab." },
 	{ "gear", "Equipment sets", "gear", { 18, 48, 28 }, "Buttons for your equipment sets. More on the Combat tab." },
 	{ "next", "Next spell", "bars", { 24, 80, 46 }, "The suggested next spell. More on the Rotation tab." },
+	{ "rotation", "Rotation list", "bars", { 20, 56, 30 }, "Your whole priority list, the step to press now marked. More on the Rotation tab." },
 	{ "alert", "Warning box", "bars", nil, "The big warning with icon and text. Where it may appear is set on the Alerts tab." },
 }
 UI.LAYOUT_FRAMES = FRAMES

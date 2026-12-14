@@ -499,9 +499,12 @@ ns.DEFAULTS = {
 			procs = { point = "BOTTOM", x = 0, y = 392, scale = 1, show = true, size = 36 },
 			rez = { point = "BOTTOM", x = 260, y = 262, scale = 1, show = true, size = 34 },
 			next = { point = "CENTER", x = 0, y = 120, scale = 1, show = true, size = 46 },
+			rotation = { point = "CENTER", x = -330, y = 40, scale = 1, show = true, size = 30 },
 		},
-		-- Nästa spell (Modules/NextSpell.lua): spec = "auto" följer talangerna
-		nextSpell = { spec = "auto", totem = true, aoe = true, cooldowns = false, key = true, label = false },
+		-- Rotationen (Modules/NextSpell.lua, RotationList.lua): spec = "auto" följer talangerna, fireTotem = eld-totemet
+		-- mot en fiende ("auto" = guidens), list = listans utseende (names / icons / row), listAlways = även utanför strid
+		nextSpell = { spec = "auto", totem = true, aoe = true, cooldowns = false, key = true, label = false,
+			fireTotem = "auto", list = "names", listAlways = false },
 		-- Ljud när en stor cooldown blir redo igen (Modules/ReadySound.lua): [spell] = false stänger av en
 		readySound = { on = true, spells = {} },
 		fade = { enabled = false, alpha = 0.35 },   -- tona ned totembarerna utanför strid (musen över = full)

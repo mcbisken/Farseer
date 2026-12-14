@@ -1,5 +1,6 @@
--- Rotation: förslaget om nästa spell (Modules\NextSpell.lua) och ljud när en stor cooldown är redo
--- (Modules\ReadySound.lua).
+-- Rotation: prioritetslistan för din spec som guiden skriver den (Data\Rotation.lua), vad som visas på
+-- skärmen (listan i Modules\RotationList.lua, ikonen i Modules\NextSpell.lua) och ljud när en stor cooldown
+-- är redo (Modules\ReadySound.lua).
 
 local _, ns = ...
 local UI = ns.UI
@@ -7,75 +8,162 @@ local UI = ns.UI
 local widgets = {}
 local function track(w) table.insert(widgets, w); return w end
 
-local LW, RX, RW = 468, 480, 396
+local LW, RX, RW = 500, 512, 364
+local COL_W, ROWS, ROW_H = 240, 8, 30
 local SPECS = {
 	{ text = "Automatic (your talents)", value = "auto" },
 	{ text = "Enhancement", value = "enhancement" },
 	{ text = "Elemental", value = "elemental" },
+	{ text = "Restoration", value = "restoration" },
 }
-local listText
+local STYLES = {
+	{ text = "Column with names", value = "names" },
+	{ text = "Column, icons only", value = "icons" },
+	{ text = "Row of icons", value = "row" },
+}
+local FIRE = {
+	{ text = "As the guide says", value = "auto" },
+	{ text = "Searing Totem", value = "Searing Totem" },
+	{ text = "Magma Totem", value = "Magma Totem" },
+}
+local function textOf(items, value)
+	for _, it in ipairs(items) do if it.value == value then return it.text end end
+	return items[1].text
+end
+
+local columns = {}        -- [1] = en fiende, [2] = flera: { head, rows = { num, icon, name, text } }
+local emptyText
+UI.ROTATION_COLUMNS = columns
+
+local function makeColumn(card, x, y)
+	local col = { rows = {} }
+	col.head = UI.Label(card, "", "GameFontNormalSmall")
+	col.head:SetPoint("TOPLEFT", card, "TOPLEFT", x, y)
+	for i = 1, ROWS do
+		local top = y - 20 - (i - 1) * ROW_H
+		local r = {}
+		r.num = UI.Label(card, i .. ".", "GameFontDisableSmall")
+		r.num:SetPoint("TOPLEFT", card, "TOPLEFT", x, top - 5)
+		r.icon = card:CreateTexture(nil, "ARTWORK")
+		r.icon:SetSize(24, 24)
+		r.icon:SetPoint("TOPLEFT", card, "TOPLEFT", x + 18, top)
+		r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+		r.name = UI.Label(card, "")
+		r.name:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 7, 1)
+		r.text = UI.Note(card, "", COL_W - 54)
+		r.text:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -1)
+		if r.text.SetWordWrap then r.text:SetWordWrap(false) end
+		col.rows[i] = r
+	end
+	return col
+end
+
+local function fillColumn(col, spec, mode)
+	local list = spec and ns.NextSpell:Reference(spec, mode) or {}
+	col.head:SetText(spec and ns.ROTATION_MODES[spec][mode] or "")
+	local n = 0
+	for i, r in ipairs(col.rows) do
+		local it = list[i]
+		local show = it ~= nil
+		for _, part in pairs(r) do part:SetShown(show) end
+		if it then
+			-- Det addonet inte avgör (bufftotems, valfria steg) står med i listan men räknas inte som ett steg
+			if it.note then r.num:SetText("·") else n = n + 1; r.num:SetText(n .. ".") end
+			r.icon:SetTexture(it.icon)
+			r.icon:SetDesaturated(not it.known)
+			r.icon:SetAlpha(it.known and 1 or 0.5)
+			r.name:SetText(it.known and it.name or (it.name .. "  |cff808080(not learned)|r"))
+			r.name:SetTextColor(it.known and 1 or 0.6, it.known and 1 or 0.6, it.known and 1 or 0.6)
+			r.text:SetText(it.text or "")
+		end
+	end
+end
 
 local function build(p)
 	local c = ns.char.nextSpell
-	local bar = ns.char.bars.next
+	local list, icon = ns.char.bars.rotation, ns.char.bars.next
 	local function changed() ns.fire("BARS_LAYOUT") end
 
-	local card = UI.Card(p, "Next spell", LW, 404)
+	-- Vänster: listan som guiden skriver den
+	local card = UI.Card(p, "Your rotation", LW, UI.CARD_TOP + 58 + ROWS * ROW_H + 4)
 	card:SetPoint("TOPLEFT", 0, 0)
-	card.note:SetText("Enhancement  ·  Elemental")
-	local s = UI.Stack(card, 6)
-	s:Add(track(UI.Check(card, "Show the next spell", function() return bar.show end, function(v) bar.show = v; changed() end,
-		"One icon with the spell the priority list says to press now. Shown in combat with a hostile target that is not "
-			.. "a player. Move it by unlocking the frames.")), 30)
+	card.note:SetText("Wowhead  ·  WoW: Forever")
 	local ll = UI.Label(card, "Priority list:", "GameFontNormalSmall")
-	s:Add(ll, 32, 6)
-	local drop = track(UI.Dropdown(card, 210, function()
-		for _, it in ipairs(SPECS) do if it.value == (c.spec or "auto") then return it.text end end
-		return SPECS[1].text
-	end, function() return SPECS end, function(v) c.spec = v; changed(); UI.RefreshCurrent() end))
-	drop:SetPoint("LEFT", ll, "LEFT", 110, 0)
-	s:Add(track(UI.Check(card, "Fire totem first when none is standing", function() return c.totem ~= false end,
-		function(v) c.totem = v end, "Searing Totem, or Magma Totem with several enemies. Fire Nova needs a fire totem.")))
-	s:Add(track(UI.Check(card, "Other order with several enemies", function() return c.aoe ~= false end,
+	ll:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -UI.CARD_TOP - 5)
+	local drop = track(UI.Dropdown(card, 210, function() return textOf(SPECS, c.spec or "auto") end,
+		function() return SPECS end, function(v) c.spec = v; changed(); UI.RefreshCurrent() end))
+	drop:SetPoint("LEFT", ll, "LEFT", 96, 0)
+	columns[1] = makeColumn(card, 12, -UI.CARD_TOP - 36)
+	columns[2] = makeColumn(card, 12 + COL_W + 6, -UI.CARD_TOP - 36)
+	emptyText = UI.Note(card, "Farseer can't tell your spec yet (no talent points spent?). Pick a list above.", LW - 24)
+	emptyText:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -UI.CARD_TOP - 36)
+
+	-- Vänster nedtill: hur listan följs
+	local rules = UI.Card(p, "How the list is followed", LW, 150)
+	rules:SetPoint("TOPLEFT", card, "BOTTOMLEFT", 0, -10)
+	local rs = UI.Stack(rules, 6)
+	rs:Add(track(UI.Check(rules, "Fire totem first when none is standing", function() return c.totem ~= false end,
+		function(v) c.totem = v end, "Off: the totem step still shows in the list, but is never the step to press.")), 26)
+	local fl = UI.Label(rules, "Fire totem against one enemy:", "GameFontNormalSmall")
+	rs:Add(fl, 30, 6)
+	local fdrop = track(UI.Dropdown(rules, 170, function() return textOf(FIRE, c.fireTotem or "auto") end,
+		function() return FIRE end, function(v) c.fireTotem = v; changed(); UI.RefreshCurrent() end))
+	fdrop:SetPoint("LEFT", fl, "LEFT", 196, 0)
+	rs:Add(track(UI.Check(rules, "Switch to the list for several enemies", function() return c.aoe ~= false end,
 		function(v) c.aoe = v end,
-		"With at least as many enemies close to you as set on the Around you tab: Fire Nova first, Chain Lightning instead of "
-			.. "Lightning Bolt. Needs \"Several enemies close\" on the Warnings tab and enemy nameplates.")))
-	s:Add(track(UI.Check(card, "Include big cooldowns", function() return c.cooldowns end, function(v) c.cooldowns = v end,
-		"Lightning Mastery (Elemental) and Rage of the Farseer (Enhancement) are suggested when they are ready. Off: you decide when.")))
-	s:Add(track(UI.Check(card, "Show the key", function() return c.key ~= false end,
-		function(v) c.key = v; changed() end, "The key the spell is bound to, in the icon's corner.")))
-	s:Add(track(UI.Check(card, "Show the spell's name under the icon", function() return c.label end,
-		function(v) c.label = v; changed() end)), 32)
-	s:Add(track(UI.Stepper(card, "Icon size", 24, 80, 2, function() return bar.size or 46 end,
-		function(v) bar.size = v; changed() end)), 26, 6)
-	s:Add(track(UI.Stepper(card, "Scale", 0.5, 2, 0.05, function() return bar.scale or 1 end,
-		function(v) bar.scale = v; changed() end, "%.2f")), 34, 6)
-	local preview = UI.PrimaryButton(card, "Show for 3 seconds", 170, 24, function() ns.NextSpell:Preview(3) end,
-		"Shows the icon where it is now, so you can see its size and place.")
-	s:Add(preview, 36, 6)
-	listText = UI.Note(card, "", LW - 24)
-	s:Add(listText, 60, 6)
+		"With at least as many enemies close to you as set on the Around you tab. Needs \"Several enemies close\" on the "
+			.. "Warnings tab and enemy nameplates. Restoration gets the group healing list in a raid.")), 26)
+	rs:Add(track(UI.Check(rules, "Suggest big cooldowns", function() return c.cooldowns end, function(v) c.cooldowns = v end,
+		"Lightning Mastery (Elemental) and Rage of the Farseer (Enhancement) are the step to press when they are ready. "
+			.. "Off: they light up in the list and you decide when.")))
 
-	local how = UI.Note(p, "Cooldowns and debuffs can't be read in combat, so the suggestion counts from your own casts. "
-		.. "It can't see a resisted Flame Shock, and a cooldown that was running when you logged in counts as ready. "
-		.. "The lists follow Method's guides for WoW: Forever.", LW - 10)
-	how:SetPoint("TOPLEFT", card, "BOTTOMLEFT", 4, -10)
+	local how = UI.Note(p, "Cooldowns and debuffs can't be read in combat, so Farseer counts from your own casts: it can't see "
+		.. "a resisted Flame Shock, and a cooldown that was running when you logged in counts as ready. Healing has no "
+		.. "marked step, because Farseer can't see who is hurt.", LW - 10)
+	how:SetPoint("TOPLEFT", rules, "BOTTOMLEFT", 4, -8)
 
-	-- Höger: ljud när cooldowns är redo
-	local rs = ns.char.readySound
+	-- Höger: vad som visas på skärmen
+	local sc = UI.Card(p, "On screen", RW, 234)
+	sc:SetPoint("TOPLEFT", p, "TOPLEFT", RX, 0)
+	local s = UI.Stack(sc, 6)
+	s:Add(track(UI.Check(sc, "Show the rotation list", function() return list.show end, function(v) list.show = v; changed() end,
+		"Your whole priority list, in combat. Gold edge: press this now. Lit: ready. Dim: not now. Move it by unlocking "
+			.. "the frames; its size and scale are on the Frames tab.")), 26)
+	local sl = UI.Label(sc, "List layout:", "GameFontNormalSmall")
+	s:Add(sl, 30, 6)
+	local sdrop = track(UI.Dropdown(sc, 190, function() return textOf(STYLES, c.list or "names") end,
+		function() return STYLES end, function(v) c.list = v; changed() end))
+	sdrop:SetPoint("LEFT", sl, "LEFT", 96, 0)
+	s:Add(track(UI.Check(sc, "Show the list out of combat too", function() return c.listAlways end,
+		function(v) c.listAlways = v; changed() end, "Everything is lit out of combat: the list is then only a reminder.")), 26)
+	s:Add(track(UI.Check(sc, "Show the next spell icon", function() return icon.show end, function(v) icon.show = v; changed() end,
+		"One icon with the step to press now, for Enhancement and Elemental. Shown in combat with a hostile target that "
+			.. "is not a player.")), 26)
+	s:Add(track(UI.Check(sc, "Show the spell's name under the icon", function() return c.label end,
+		function(v) c.label = v; changed() end)), 26)
+	s:Add(track(UI.Check(sc, "Show the key on the icons", function() return c.key ~= false end,
+		function(v) c.key = v; changed() end, "The key each spell is bound to, in the icon's corner.")), 30)
+	local preview = UI.PrimaryButton(sc, "Show for 3 seconds", 170, 24, function()
+		ns.RotationList:Preview(3)
+		ns.NextSpell:Preview(3)
+	end, "Shows the list and the icon where they are now, so you can see their size and place.")
+	s:Add(preview, 30, 6)
+
+	-- Höger nedtill: ljud när cooldowns är redo
+	local rsnd = ns.char.readySound
 	local rc = UI.Card(p, "Sound when a cooldown is ready", RW, 300)
-	rc:SetPoint("TOPLEFT", p, "TOPLEFT", RX, 0)
+	rc:SetPoint("TOPLEFT", sc, "BOTTOMLEFT", 0, -10)
 	local r = UI.Stack(rc, 6)
-	r:Add(track(UI.Check(rc, "Play a sound when a big cooldown is ready again", function() return rs.on ~= false end,
-		function(v) rs.on = v end, "Counted from your own cast, so it also works in combat.")), 30)
+	r:Add(track(UI.Check(rc, "Play a sound when a big cooldown is ready again", function() return rsnd.on ~= false end,
+		function(v) rsnd.on = v end, "Counted from your own cast, so it also works in combat.")), 30)
 	for _, sp in ipairs(ns.ReadySound.SPELLS) do
 		local name = sp[1]
-		r:Add(track(UI.Check(rc, name, function() return rs.spells[name] ~= false end,
-			function(v) rs.spells[name] = (v == false) and false or nil end)), 24, 18)
+		r:Add(track(UI.Check(rc, name, function() return rsnd.spells[name] ~= false end,
+			function(v) rsnd.spells[name] = (v == false) and false or nil end)), 24, 18)
 	end
 	r:Gap(6)
-	r:Add(track(UI.Check(rc, "Also write the spell's name on screen", function() return rs.text ~= false end,
-		function(v) rs.text = v end, "A short line in the middle of the screen, where the game writes its red error texts.")), 32)
+	r:Add(track(UI.Check(rc, "Also write the spell's name on screen", function() return rsnd.text ~= false end,
+		function(v) rsnd.text = v end, "A short line in the middle of the screen, where the game writes its red error texts.")), 32)
 	local test = UI.Button(rc, "Play the sound", 150, 24, function() ns.ReadySound:Play("Nature's Swiftness") end)
 	r:Add(test, 30, 6)
 	local rnote = UI.Note(rc, "Only spells you know make a sound. The cooldown icons themselves are on the Combat tab.", RW - 24)
@@ -84,7 +172,12 @@ end
 
 local function refresh()
 	for _, w in ipairs(widgets) do if w.Refresh then w:Refresh() end end
-	if listText then listText:SetText(ns.NextSpell:ListText()) end
+	local spec = ns.NextSpell:Spec()
+	if columns[1] then
+		fillColumn(columns[1], spec, "single")
+		fillColumn(columns[2], spec, "aoe")
+		emptyText:SetShown(spec == nil)
+	end
 end
 
 UI.AddTab("rotation", "Rotation", build, refresh)
