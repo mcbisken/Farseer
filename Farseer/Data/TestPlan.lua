@@ -48,6 +48,8 @@ ns.TEST_PLAN = {
 		how = "Hyjal Summit: Kathris the Haunted and The Wild King ask for Tremor, Gharalis the Abyssal for Nature Resistance. Barrow Deeps: Elder Tangleclaw asks for Nature Resistance, Khalith / Broodweaver Arrax for Poison Cleansing. The rules come from the game files, not from tested tactics: note if a totem does nothing on a boss, or if a boss has another name in the game." },
 	{ id = "rotationlist", title = "Rotation list on screen",
 		how = "In combat with a mob, a list left of your character shows your spec's priority list in order (Enhancement: Magma Totem, Flame Shock, Stormstrike, Lightning Bolt, Earth Shock, Fire Nova). The step to press has a gold edge and moves as you cast; steps on cooldown are dim. With 3 or more enemies close the title changes to \"Several enemies\" and Fire Nova moves up. /farseer debug says \"rotation list: ...\"." },
+	{ id = "rotationracial", title = "Racial in the rotation",
+		how = "Orc or troll: Blood Fury / Berserking is a step in the rotation list and on the Rotation tab, right after Rage of the Farseer / Lightning Mastery. It goes dim when you cast it and lights up again when the cooldown is over. With \"Suggest big cooldowns\" ticked it gets the gold edge when it is ready. Other races have no such step." },
 	{ id = "rotationtab", title = "Rotation tab shows the guide's lists",
 		how = "Rotation tab: two numbered lists with icons (one enemy, several enemies) for your spec, nothing cut off. Pick another spec in the dropdown: the lists change. Compare the order with Wowhead's rotation page for your spec and note any step that differs." },
 	{ id = "nextspell", title = "Next spell icon follows the list",

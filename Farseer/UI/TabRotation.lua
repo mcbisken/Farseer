@@ -114,8 +114,8 @@ local function build(p)
 		"With at least as many enemies close to you as set on the Around you tab. Needs \"Several enemies close\" on the "
 			.. "Warnings tab and enemy nameplates. Restoration gets the group healing list in a raid.")), 26)
 	rs:Add(track(UI.Check(rules, "Suggest big cooldowns", function() return c.cooldowns end, function(v) c.cooldowns = v end,
-		"Lightning Mastery (Elemental) and Rage of the Farseer (Enhancement) are the step to press when they are ready. "
-			.. "Off: they light up in the list and you decide when.")))
+		"Lightning Mastery (Elemental), Rage of the Farseer (Enhancement) and your racial (Blood Fury, Berserking) are "
+			.. "the step to press when they are ready. Off: they light up in the list and you decide when.")))
 
 	local how = UI.Note(p, "Cooldowns and debuffs can't be read in combat, so Farseer counts from your own casts: it can't see "
 		.. "a resisted Flame Shock, and a cooldown that was running when you logged in counts as ready. Healing has no "

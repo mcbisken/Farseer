@@ -16,6 +16,7 @@ local previewUntil = 0
 local FALLBACK_CD = {
 	["Fire Nova"] = 10, ["Chain Lightning"] = 6, ["Lava Burst"] = 8, ["Riptide"] = 6,
 	["Lightning Mastery"] = 180, ["Elemental Mastery"] = 180, ["Rage of the Farseer"] = 120,
+	["Blood Fury"] = 120, ["Berserking"] = 180,
 }
 NX.FALLBACK_CD = FALLBACK_CD
 
@@ -83,6 +84,13 @@ local function stepSpell(step, mode)
 		if mode == "single" and OTHER_FIRE[own] then want = own end
 		if not knows(want) and knows(OTHER_FIRE[want]) then return OTHER_FIRE[want] end
 		return want
+	end
+	-- Rasförmågan: den offensiva du har (Blood Fury för orc, Berserking för troll), annars finns steget inte
+	if step.racial then
+		for _, r in ipairs(ns.RACIAL_OFFENSIVE) do
+			if knows(r) then return r end
+		end
+		return nil
 	end
 	if step.alt and not knows(step.spell) and knows(step.alt) then return step.alt end
 	return step.spell
@@ -166,7 +174,8 @@ function NX:Count(spec, mode)
 	local lists = ns.ROTATION[spec]
 	local n = 0
 	for _, step in ipairs(lists and lists[mode] or {}) do
-		if not step.note and knows(stepSpell(step, mode)) then n = n + 1 end
+		local spell = not step.note and stepSpell(step, mode)
+		if spell and knows(spell) then n = n + 1 end
 	end
 	return n
 end
@@ -178,8 +187,10 @@ function NX:Reference(spec, mode)
 	local out = {}
 	for _, step in ipairs(lists and lists[mode] or {}) do
 		local spell = not (step.note and step.name) and stepSpell(step, mode) or nil
-		local known = spell == nil or knows(spell)
-		if known or not step.extra then
+		-- En rasförmåga din ras inte har står inte med alls
+		local absent = step.racial and not spell
+		local known = not absent and (spell == nil or knows(spell))
+		if not absent and (known or not step.extra) then
 			table.insert(out, { name = step.name or spell, icon = ns.spellIcon(step.icon or spell), text = step.text,
 				known = known, note = step.note == true })
 		end

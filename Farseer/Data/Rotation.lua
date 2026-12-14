@@ -18,6 +18,8 @@
 --   ready     redo enligt egen klocka           lava    redo och Flame Shock är uppe
 --   filler    alltid                            manual  ditt eget val: föreslås aldrig, lyser när den är redo
 -- note = bara på fliken (inget addonet kan avgöra), extra = står inte i Wowheads lista: visas bara om du kan spellen.
+-- racial = din offensiva rasförmåga (ns.RACIAL_OFFENSIVE: Blood Fury, Berserking), direkt efter den stora cooldownen:
+-- Wowhead parar Lightning Mastery med "racial abilities like Blood Fury". Steget finns bara för raser som har en.
 
 local _, ns = ...
 
@@ -32,6 +34,7 @@ ns.ROTATION = {
 			{ totem = "Magma Totem", when = "nofire", text = "Keep a fire totem up" },
 			{ spell = "Flame Shock", when = "flame", text = "Keep it on your target" },
 			{ spell = "Rage of the Farseer", when = "cooldown", text = "With a trinket or a proc" },
+			{ racial = true, when = "cooldown", text = "With your big cooldown" },
 			{ spell = "Stormstrike", when = "strike", text = "Whenever it is ready" },
 			{ spell = "Lightning Bolt", when = "maelstrom", text = "At 5 Maelstrom Weapon" },
 			{ spell = "Earth Shock", when = "shock", text = "With fewer than 5 Maelstrom" },
@@ -42,6 +45,7 @@ ns.ROTATION = {
 			{ spell = "Fire Nova", when = "nova", text = "Every time it is ready" },
 			{ spell = "Flame Shock", when = "flame", text = "Spread it to every enemy" },
 			{ spell = "Rage of the Farseer", when = "cooldown", text = "With a trinket or a proc" },
+			{ racial = true, when = "cooldown", text = "With your big cooldown" },
 			{ spell = "Stormstrike", when = "strike", text = "Whenever it is ready" },
 			{ spell = "Lightning Bolt", when = "maelstrom", text = "At 5 Maelstrom Weapon" },
 			{ spell = "Earth Shock", when = "shock", text = "With fewer than 5 Maelstrom" },
@@ -53,6 +57,7 @@ ns.ROTATION = {
 			{ totem = "Searing Totem", when = "nofire", text = "Magma costs far more mana" },
 			{ spell = "Flame Shock", when = "flame", text = "Keep it on your target" },
 			{ spell = "Lightning Mastery", alt = "Elemental Mastery", when = "cooldown", text = "With trinkets and potions" },
+			{ racial = true, when = "cooldown", text = "With your big cooldown" },
 			{ spell = "Lava Burst", when = "lava", extra = true, text = "While Flame Shock is up" },
 			{ spell = "Chain Lightning", note = true, text = "Optional: under 1 % gain" },
 			{ spell = "Lightning Bolt", when = "filler", text = "Everything else" },
@@ -61,6 +66,7 @@ ns.ROTATION = {
 			TOTEMS,
 			{ totem = "Magma Totem", when = "nofire", text = "Keep it up" },
 			{ spell = "Lightning Mastery", alt = "Elemental Mastery", when = "cooldown", text = "With trinkets and potions" },
+			{ racial = true, when = "cooldown", text = "With your big cooldown" },
 			{ spell = "Fire Nova", when = "nova", min = 5, text = "On cooldown against 5 or more" },
 			{ spell = "Chain Lightning", when = "ready", text = "Every time it is ready" },
 			{ spell = "Flame Shock", when = "flame", text = "On up to 3 enemies" },

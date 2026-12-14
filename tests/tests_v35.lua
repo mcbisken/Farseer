@@ -74,7 +74,7 @@ test("v35: listorna i Data/Rotation.lua", function()
 				local where = spec .. "/" .. mode .. " " .. i
 				local spell = s.totem or s.spell
 				check(s.note or WHEN[s.when], where .. ": känt villkor " .. tostring(s.when))
-				check(spell ~= nil or (s.note and s.name and s.icon), where .. ": spell eller namn + ikon")
+				check(spell ~= nil or s.racial or (s.note and s.name and s.icon), where .. ": spell, rasförmåga eller namn + ikon")
 				if spell then
 					check(ns.SPELL_IDS[spell] ~= nil or ns.TOTEMS[spell] ~= nil or UNLISTED[spell], where .. ": " .. spell .. " finns i Data/Spells.lua")
 				end
