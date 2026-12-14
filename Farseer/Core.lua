@@ -505,8 +505,9 @@ ns.DEFAULTS = {
 		-- mot en fiende ("auto" = guidens), list = listans utseende (names / icons / row), listAlways = även utanför strid
 		nextSpell = { spec = "auto", totem = true, aoe = true, cooldowns = false, key = true, label = false,
 			fireTotem = "auto", list = "names", listAlways = false },
-		-- Ljud när en stor cooldown blir redo igen (Modules/ReadySound.lua): [spell] = false stänger av en
-		readySound = { on = true, spells = {} },
+		-- Ljud när en stor cooldown blir redo igen (Modules/ReadySound.lua): spells[spell] = false stänger av en,
+		-- sound = standardljudet, sounds[spell] = ett eget ljud för den spellen, speak = läs upp namnet
+		readySound = { on = true, spells = {}, sound = "chime", sounds = {}, speak = false },
 		fade = { enabled = false, alpha = 0.35 },   -- tona ned totembarerna utanför strid (musen över = full)
 		counterTotems = {
 			"Tremor Totem", "Poison Cleansing Totem", "Disease Cleansing Totem", "Grounding Totem",

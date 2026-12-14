@@ -151,22 +151,47 @@ local function build(p)
 
 	-- Höger nedtill: ljud när cooldowns är redo
 	local rsnd = ns.char.readySound
-	local rc = UI.Card(p, "Sound when a cooldown is ready", RW, 300)
+	local RS = ns.ReadySound
+	local rc = UI.Card(p, "Sound when a cooldown is ready", RW, 318)
 	rc:SetPoint("TOPLEFT", sc, "BOTTOMLEFT", 0, -10)
 	local r = UI.Stack(rc, 6)
 	r:Add(track(UI.Check(rc, "Play a sound when a big cooldown is ready again", function() return rsnd.on ~= false end,
-		function(v) rsnd.on = v end, "Counted from your own cast, so it also works in combat.")), 30)
-	for _, sp in ipairs(ns.ReadySound.SPELLS) do
+		function(v) rsnd.on = v end, "Counted from your own cast, so it also works in combat.")), 28)
+	-- Standardljudet: valet spelas upp direkt, så att du kan lyssna dig igenom listan
+	local dl = UI.Label(rc, "Sound:", "GameFontNormalSmall")
+	r:Add(dl, 30, 6)
+	local ddrop = track(UI.Dropdown(rc, 204, function() return RS:Name(RS:Choice()) end, function() return RS:Menu() end,
+		function(v) rsnd.sound = v; RS:Preview(v) end))
+	ddrop:SetPoint("LEFT", dl, "LEFT", 54, 0)
+	local play = UI.Button(rc, "Play", 64, 22, function() RS:Preview(RS:Choice()) end,
+		"Plays the sound. Farseer's own sounds and the game's play on the Master channel, so they are heard even with "
+			.. "sound effects turned down.")
+	play:SetPoint("LEFT", ddrop, "RIGHT", 6, 0)
+	-- Per spell: av/på och valfritt ett eget ljud, så att du hör vilken cooldown det är
+	for _, sp in ipairs(RS.SPELLS) do
 		local name = sp[1]
-		r:Add(track(UI.Check(rc, name, function() return rsnd.spells[name] ~= false end,
-			function(v) rsnd.spells[name] = (v == false) and false or nil end)), 24, 18)
+		local ck = track(UI.Check(rc, name, function() return rsnd.spells[name] ~= false end,
+			function(v) rsnd.spells[name] = (v == false) and false or nil end))
+		r:Add(ck, 26, 4)
+		local sdrop = track(UI.Dropdown(rc, 164, function()
+			local own = rsnd.sounds[name]
+			return own and RS:Name(own) or "Same as above"
+		end, function() return RS:Menu(true) end, function(v)
+			if v == "default" then rsnd.sounds[name] = nil else rsnd.sounds[name] = v end
+			RS:Preview(RS:Choice(name))
+		end))
+		sdrop:SetPoint("LEFT", ck, "LEFT", 182, 0)
 	end
-	r:Gap(6)
+	r:Gap(4)
+	r:Add(track(UI.Check(rc, "Say the spell's name aloud", function() return rsnd.speak end, function(v)
+		rsnd.speak = v
+		if v then ns.Alert:Speak("Nature's Swiftness ready") end
+	end, "The game's text-to-speech reads \"Nature's Swiftness ready\" after the sound. The voice is the one set in the "
+		.. "game's accessibility options.")), 24)
 	r:Add(track(UI.Check(rc, "Also write the spell's name on screen", function() return rsnd.text ~= false end,
-		function(v) rsnd.text = v end, "A short line in the middle of the screen, where the game writes its red error texts.")), 32)
-	local test = UI.Button(rc, "Play the sound", 150, 24, function() ns.ReadySound:Play("Nature's Swiftness") end)
-	r:Add(test, 30, 6)
-	local rnote = UI.Note(rc, "Only spells you know make a sound. The cooldown icons themselves are on the Combat tab.", RW - 24)
+		function(v) rsnd.text = v end, "A short line in the middle of the screen, where the game writes its red error texts.")), 28)
+	local rnote = UI.Note(rc, "Only spells you know make a sound. Sound packs from other addons (LibSharedMedia) show up "
+		.. "in the lists.", RW - 24)
 	r:Add(rnote, 30, 6)
 end
 

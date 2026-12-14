@@ -263,7 +263,7 @@ test("v32: ljud när en stor cooldown är redo", function()
 	check(RS:Pending("Nature's Swiftness") ~= nil, "räknar från din cast")
 	check(RS:State():find("Nature's Swiftness", 1, true) ~= nil, "debug-raden: " .. RS:State())
 	MOCK.runTimers()
-	check(#played == 1 and played[1]:find("Ready.ogg", 1, true) ~= nil, "ljudet spelas när tiden är ute")
+	check(#played == 1 and played[1]:find("ReadyChime.ogg", 1, true) ~= nil, "ljudet spelas när tiden är ute (standardljudet sedan v2.16)")
 	check(shown[1] == "Nature's Swiftness ready", "och namnet skrivs: " .. tostring(shown[1]))
 	check(RS:Pending("Nature's Swiftness") == nil, "inget kvar att räkna")
 	-- En ny cast under tiden: bara den senaste räknas
